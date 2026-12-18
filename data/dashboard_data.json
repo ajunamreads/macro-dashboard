@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-18 02:58 UTC",
+  "generated_at": "2026-12-18 08:16 UTC",
   "regime": {
     "title": "혼합 경계 구간 — 선별 대응 및 변동성 관리",
     "summary": "핵심 4개 축 중 경계 1개 감지. 금리·신용 스프레드 및 변동성 추이를 점검하세요.",
@@ -5056,9 +5056,9 @@
     {
       "id": "dxy",
       "title": "달러 (DXY)",
-      "display_value": "105.93",
-      "sub_text": "1M +2.4%",
-      "updated_at": "2026-12-17",
+      "display_value": "106.08",
+      "sub_text": "1M +2.1%",
+      "updated_at": "2026-12-18",
       "chart_title": "미국 달러 인덱스 (DXY)",
       "chart_subtitle": "글로벌 유동성과 신흥국 자금 흐름에 영향을 주는 달러 강도를 확인합니다.",
       "unit": "pt",
@@ -5066,8 +5066,8 @@
       "summary_metrics": [
         {
           "label": "달러 인덱스",
-          "value": "105.93",
-          "change_1m": "+2.4%",
+          "value": "106.08",
+          "change_1m": "+2.1%",
           "color": "#0f766e"
         }
       ],
@@ -5581,15 +5581,19 @@
         },
         {
           "date": "2026-12-17",
-          "dxy": 105.933
+          "dxy": 106.05
+        },
+        {
+          "date": "2026-12-18",
+          "dxy": 106.084
         }
       ]
     },
     {
       "id": "kospi",
       "title": "KOSPI",
-      "display_value": "5,157.4",
-      "sub_text": "1M +1.78%",
+      "display_value": "5,150.5",
+      "sub_text": "1M +1.64%",
       "updated_at": "2026-12-18",
       "chart_title": "KOSPI vs S&P 500 상대 추이",
       "chart_subtitle": "국내 증시(KOSPI)와 미국 대표 지수(S&P 500)의 흐름을 비교합니다.",
@@ -5598,8 +5602,8 @@
       "summary_metrics": [
         {
           "label": "KOSPI",
-          "value": "5,157.4",
-          "change_1m": "+1.78%",
+          "value": "5,150.5",
+          "change_1m": "+1.64%",
           "color": "#2563eb"
         }
       ],
@@ -6263,7 +6267,7 @@
         },
         {
           "date": "2026-12-18",
-          "kospi": 5157.44,
+          "kospi": 5150.48,
           "sp500": 7196.6
         }
       ]
