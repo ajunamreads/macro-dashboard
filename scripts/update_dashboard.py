@@ -25,7 +25,7 @@ import requests
 import yfinance as yf
 
 OUTPUT_PATH = Path("data/dashboard_data.json")
-LOOKBACK_DAYS = 420  # 1년 차트 + 60영업일 변화폭 계산 여유분
+LOOKBACK_DAYS = 2300  # 최대 6년(6Y) 차트 지원 + 여유분
 
 
 # =============================================================================
@@ -161,8 +161,8 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
     target_date = end_date - timedelta(days=calendar_days)
     past = series[series.index <= target_date]
     base_val = float(series.iloc[0]) if past.empty else float(past.iloc[-1])
-
     curr_val = float(series.iloc[-1])
+
     if mode == "bp":
         return round((curr_val - base_val) * 100, 1)
     if mode == "diff":
@@ -172,20 +172,37 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
     return round(((curr_val - base_val) / base_val) * 100, 2)
 
 
-def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 180) -> List[Dict[str, Any]]:
-    """여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환."""
+def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 2200) -> List[Dict[str, Any]]:
+    """
+    여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환.
+    - 최근 1년(365일): 일간(Daily) 데이터 100% 유지
+    - 1년 이전~최대 6년: 주간(Weekly) 마지막 영업일로 스마트 다운샘플링 (JSON 용량·렌더링 최적화)
+    """
     non_empty = {k: v for k, v in series_map.items() if not v.empty}
     if not non_empty:
         return []
 
     df = pd.DataFrame(non_empty).sort_index().ffill()
-    cutoff = df.index[-1] - timedelta(days=days)
+    last_dt = df.index[-1]
+    cutoff = last_dt - timedelta(days=days)
     df = df[df.index >= cutoff]
 
+    recent_cutoff = last_dt - timedelta(days=365)
+    df_older = df[df.index < recent_cutoff]
+    df_recent = df[df.index >= recent_cutoff]
+
+    if not df_older.empty:
+        # 주 단위 마지막 유효 영업일만 추출하여 장기(2Y~6Y) 차트 최적화
+        df_older = df_older.groupby(df_older.index.to_period("W")).tail(1)
+        df_combined = pd.concat([df_older, df_recent]).sort_index()
+        df_combined = df_combined[~df_combined.index.duplicated(keep="last")]
+    else:
+        df_combined = df_recent
+
     records: List[Dict[str, Any]] = []
-    for dt, row in df.iterrows():
+    for dt, row in df_combined.iterrows():
         entry: Dict[str, Any] = {"date": dt.strftime("%Y-%m-%d")}
-        for col in df.columns:
+        for col in df_combined.columns:
             entry[col] = clean_num(row[col], 3)
         records.append(entry)
     return records
@@ -503,8 +520,8 @@ def run_pipeline() -> Dict[str, Any]:
     effr = safe_fetch(fetch_fred_series, "EFFR")
     bb_yield = safe_fetch(fetch_fred_series, "BAMLH0A1HYBBEY")
     ccc_yield = safe_fetch(fetch_fred_series, "BAMLH0A3HYCEY")
-    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=600)
-    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=600)
+    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=2650)
+    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=2650)
 
     # Yahoo Finance 시계열
     vix = safe_fetch(fetch_yf_close, "^VIX")
@@ -587,23 +604,23 @@ def run_pipeline() -> Dict[str, Any]:
             "title": "미 10년물",
             "sidebar_desc": "금리와 신용 부담이 커졌나?",
             "display_value": fmt_val(v_us10y, "%"),
-            "sub_text": f"60D {us10y_60d_bp:+.0f}bp" if us10y_60d_bp is not None else "-",
+            "sub_text": f"60일 대비 {us10y_60d_bp:+.0f}bp" if us10y_60d_bp is not None else "-",
             "updated_at": d_us10y,
             "chart_title": "미국 국채·회사채 비교",
-            "chart_subtitle": "미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다.",
+            "chart_subtitle": "미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다. (1bp = 0.01%p)",
             "unit": "%",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "미국 국채 10년물", "value": fmt_val(v_us10y, "%"), "change_1m": f"{us10y_1m_bp:+.1f}bp" if us10y_1m_bp is not None else "-", "color": "#059669"},
-                {"label": "CCC 이하 회사채", "value": fmt_val(v_ccc, "%"), "change_1m": f"{ccc_1m_bp:+.1f}bp" if ccc_1m_bp is not None else "-", "color": "#991b1b"},
-                {"label": "BB 회사채", "value": fmt_val(v_bb, "%"), "change_1m": f"{bb_1m_bp:+.1f}bp" if bb_1m_bp is not None else "-", "color": "#1d4ed8"},
+                {"label": "미국 국채 10년물", "value": fmt_val(v_us10y, "%"), "change_1m": f"1개월 대비 {us10y_1m_bp:+.1f}bp" if us10y_1m_bp is not None else "-", "color": "#059669"},
+                {"label": "CCC 이하 회사채", "value": fmt_val(v_ccc, "%"), "change_1m": f"1개월 대비 {ccc_1m_bp:+.1f}bp" if ccc_1m_bp is not None else "-", "color": "#991b1b"},
+                {"label": "BB 회사채", "value": fmt_val(v_bb, "%"), "change_1m": f"1개월 대비 {bb_1m_bp:+.1f}bp" if bb_1m_bp is not None else "-", "color": "#1d4ed8"},
             ],
             "series_meta": [
                 {"key": "us10y", "name": "미국 국채 10년물", "color": "#059669"},
                 {"key": "ccc", "name": "CCC 이하 회사채", "color": "#991b1b"},
                 {"key": "bb", "name": "BB 회사채", "color": "#1d4ed8"},
             ],
-            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=180),
+            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=2200),
         },
         {
             "id": "curve",
@@ -613,17 +630,17 @@ def run_pipeline() -> Dict[str, Any]:
             "sub_text": ("정상화" if v_curve >= 0 else "역전 경고") if v_curve is not None else "수집 지연",
             "updated_at": d_curve,
             "chart_title": "장단기 금리차 (경기 둔화 신호)",
-            "chart_subtitle": "10Y-3M 및 10Y-2Y 스프레드 추이와 0% 기준선을 점검합니다.",
+            "chart_subtitle": "10Y-3M 및 10Y-2Y 스프레드 추이와 0% 기준선을 점검합니다. (1bp = 0.01%p)",
             "unit": "%p",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "10Y-3M 스프레드", "value": fmt_val(v_curve, "%p", signed=True), "change_1m": f"{curve_1m_bp:+.0f}bp" if curve_1m_bp is not None else "-", "color": "#2563eb"},
+                {"label": "10Y-3M 스프레드", "value": fmt_val(v_curve, "%p", signed=True), "change_1m": f"1개월 대비 {curve_1m_bp:+.0f}bp" if curve_1m_bp is not None else "-", "color": "#2563eb"},
             ],
             "series_meta": [
                 {"key": "t10y3m", "name": "10Y-3M 금리차", "color": "#2563eb"},
                 {"key": "t10y2y", "name": "10Y-2Y 금리차", "color": "#7c3aed"},
             ],
-            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=365),
+            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=2200),
         },
         {
             "id": "fed_rate",
@@ -637,14 +654,14 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "%",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "실효 연방기금금리", "value": fmt_val(v_effr, "%"), "change_1m": "유지" if v_effr is not None else "-", "color": "#0284c7"},
+                {"label": "실효 연방기금금리", "value": fmt_val(v_effr, "%"), "change_1m": f"60일 대비 {effr_60d_bp:+.0f}bp" if effr_60d_bp is not None else "-", "color": "#0284c7"},
             ],
             "series_meta": [
                 {"key": "upper", "name": "기준금리 상단", "color": "#94a3b8"},
                 {"key": "effr", "name": "실효금리(EFFR)", "color": "#0284c7"},
                 {"key": "lower", "name": "기준금리 하단", "color": "#cbd5e1"},
             ],
-            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=365),
+            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=2200),
         },
         {
             "id": "vix",
@@ -658,74 +675,74 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "CBOE VIX", "value": fmt_val(v_vix), "change_1m": f"1M {vix_1m_pct:+.1f}%" if vix_1m_pct is not None else "-", "color": "#dc2626"},
-                {"label": "VIX / VIX3M 비율", "value": fmt_val(v_vix_ratio), "change_1m": "1.0↑ 백워데이션 주의", "color": "#d97706"},
+                {"label": "CBOE VIX", "value": fmt_val(v_vix), "change_1m": f"1개월 대비 {vix_1m_pct:+.1f}%" if vix_1m_pct is not None else "-", "color": "#dc2626"},
+                {"label": "VIX / VIX3M 비율", "value": fmt_val(v_vix_ratio), "change_1m": "1.0↑ 단기 패닉 주의", "color": "#d97706"},
             ],
             "series_meta": [
                 {"key": "vix", "name": "VIX (1개월)", "color": "#dc2626"},
                 {"key": "vix3m", "name": "VIX3M (3개월)", "color": "#475569"},
             ],
-            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=180),
+            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=2200),
         },
         {
             "id": "dxy",
             "title": "달러 (DXY)",
             "sidebar_desc": "강달러 압력이 커졌나?",
             "display_value": fmt_val(v_dxy),
-            "sub_text": f"1M {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-",
+            "sub_text": f"1개월 대비 {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-",
             "updated_at": d_dxy,
             "chart_title": "미국 달러 인덱스 (DXY)",
             "chart_subtitle": "글로벌 유동성과 신흥국 자금 흐름에 영향을 주는 달러 강도를 확인합니다.",
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "달러 인덱스", "value": fmt_val(v_dxy), "change_1m": f"1M {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-", "color": "#0f766e"},
+                {"label": "달러 인덱스", "value": fmt_val(v_dxy), "change_1m": f"1개월 대비 {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-", "color": "#0f766e"},
             ],
             "series_meta": [
                 {"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"},
             ],
-            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=180),
+            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=2200),
         },
         {
             "id": "kospi",
             "title": "KOSPI",
             "sidebar_desc": "국내 증시 상대 강도는?",
             "display_value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A",
-            "sub_text": f"1M {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-",
+            "sub_text": f"1개월 대비 {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-",
             "updated_at": d_kospi,
             "chart_title": "KOSPI vs S&P 500 상대 추이",
             "chart_subtitle": "국내 증시(KOSPI)와 미국 대표 지수(S&P 500)의 흐름을 비교합니다.",
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "KOSPI", "value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A", "change_1m": f"1M {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-", "color": "#2563eb"},
+                {"label": "KOSPI", "value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A", "change_1m": f"1개월 대비 {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-", "color": "#2563eb"},
             ],
             "series_meta": [
                 {"key": "kospi", "name": "KOSPI", "color": "#2563eb"},
                 {"key": "sp500", "name": "S&P 500", "color": "#64748b"},
             ],
-            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=180),
+            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=2200),
         },
         {
             "id": "commodities",
             "title": "금(GLD) / 원유",
             "sidebar_desc": "안전자산 vs 인플레 자산",
             "display_value": fmt_val(v_gld, digits=1, prefix="$"),
-            "sub_text": f"GLD {gld_1m_pct:+.1f}% · USO {uso_1m_pct:+.1f}%" if (gld_1m_pct is not None and uso_1m_pct is not None) else "-",
+            "sub_text": f"1M 금 {gld_1m_pct:+.1f}% · 원유 {uso_1m_pct:+.1f}%" if (gld_1m_pct is not None and uso_1m_pct is not None) else "-",
             "updated_at": d_gld,
             "chart_title": "원자재 비교 (금 GLD vs 원유 USO)",
             "chart_subtitle": "안전자산(금)과 인플레이션·경기 민감 자산(원유)의 상대 강도를 비교합니다.",
             "unit": "$",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "금 (GLD)", "value": fmt_val(v_gld, digits=1, prefix="$"), "change_1m": f"1M {gld_1m_pct:+.1f}%" if gld_1m_pct is not None else "-", "color": "#ca8a04"},
-                {"label": "원유 (USO)", "value": fmt_val(v_uso, digits=1, prefix="$"), "change_1m": f"1M {uso_1m_pct:+.1f}%" if uso_1m_pct is not None else "-", "color": "#334155"},
+                {"label": "금 (GLD)", "value": fmt_val(v_gld, digits=1, prefix="$"), "change_1m": f"1개월 대비 {gld_1m_pct:+.1f}%" if gld_1m_pct is not None else "-", "color": "#ca8a04"},
+                {"label": "원유 (USO)", "value": fmt_val(v_uso, digits=1, prefix="$"), "change_1m": f"1개월 대비 {uso_1m_pct:+.1f}%" if uso_1m_pct is not None else "-", "color": "#334155"},
             ],
             "series_meta": [
                 {"key": "gld", "name": "금 (GLD)", "color": "#ca8a04"},
                 {"key": "uso", "name": "원유 (USO)", "color": "#334155"},
             ],
-            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=180),
+            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=2200),
         },
         {
             "id": "macro",
@@ -739,14 +756,14 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "%",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "근원 CPI (YoY)", "value": fmt_val(v_cpi, "%", digits=1), "change_1m": "월간 발표" if v_cpi is not None else "-", "color": "#e11d48"},
-                {"label": "실업률", "value": fmt_val(v_unrate, "%", digits=1), "change_1m": "월간 발표" if v_unrate is not None else "-", "color": "#0284c7"},
+                {"label": "근원 CPI (YoY)", "value": fmt_val(v_cpi, "%", digits=1), "change_1m": "전년 동월 대비 · 월간" if v_cpi is not None else "-", "color": "#e11d48"},
+                {"label": "실업률", "value": fmt_val(v_unrate, "%", digits=1), "change_1m": "미국 전체 · 월간" if v_unrate is not None else "-", "color": "#0284c7"},
             ],
             "series_meta": [
                 {"key": "core_cpi", "name": "근원 CPI (YoY %)", "color": "#e11d48"},
                 {"key": "unrate", "name": "실업률 (%)", "color": "#0284c7"},
             ],
-            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=365),
+            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=2200),
         },
     ]
 
