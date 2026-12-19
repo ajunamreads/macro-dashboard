@@ -1,41 +1,45 @@
 name: Daily Macro Dashboard Update
 
 on:
-  schedule:
-    # 매일 한국시간 오전 7:15 (미국장 마감 후) & 오후 4:15 (한국장 마감 후) 자동 실행
-    - cron: "15 22 * * 1-5"
-    - cron: "15 7 * * 1-5"
-  workflow_dispatch:
+schedule:
+# 매일 한국시간 오전 7:15 (미국장 마감 후) & 오후 4:15 (한국장 마감 후) 자동 실행
+- cron: "15 22 * * 1-5"
+- cron: "15 7 * * 1-5"
+
+GitHub Actions 탭에서 수동 즉시 실행 가능
+
+workflow_dispatch:
 
 permissions:
-  contents: write
+contents: write
 
 jobs:
-  update-data:
-    runs-on: ubuntu-latest
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
+update-data:
+runs-on: ubuntu-latest
+steps:
+- name: Checkout repository
+uses: actions/checkout@v4
 
-      - name: Set up Python
-        uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
+  - name: Set up Python
+    uses: actions/setup-python@v5
+    with:
+      python-version: "3.11"
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install pandas numpy yfinance requests
+  - name: Install dependencies
+    run: |
+      python -m pip install --upgrade pip
+      pip install pandas numpy yfinance requests
 
-      - name: Run Macro ETL Pipeline
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-        run: python scripts/update_dashboard.py
+  - name: Run Macro ETL Pipeline
+    env:
+      GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+      FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
+    run: python scripts/update_dashboard.py
 
-      - name: Commit & Push updated dashboard_data.json
-        run: |
-          git config --local user.email "action@github.com"
-          git config --local user.name "Macro Dashboard Bot"
-          git add data/dashboard_data.json
-          git diff --staged --quiet || git commit -m "chore: update daily macro dashboard data"
-          git push
+  - name: Commit & Push updated dashboard_data.json
+    run: |
+      git config --local user.email "action@github.com"
+      git config --local user.name "Macro Dashboard Bot"
+      git add data/dashboard_data.json
+      git diff --staged --quiet || git commit -m "chore: update daily macro dashboard data"
+      git push
