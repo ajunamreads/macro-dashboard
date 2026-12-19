@@ -23,10 +23,6 @@
   <div class="max-w-7xl mx-auto px-2.5 sm:px-5 lg:px-6 py-2.5 sm:py-4 space-y-2.5 sm:space-y-3.5">
     <header class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1.5 sm:gap-2">
       <div class="flex flex-wrap items-center gap-1.5">
-        <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold leading-none bg-white border border-slate-300 text-slate-800 shadow-xs">
-          시장 국면 (Model C3)
-          <span class="text-[10px] px-1 py-0.5 rounded bg-slate-200 text-slate-700 font-bold">나스닥·금리</span>
-        </span>
         <span class="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] sm:text-xs font-bold leading-none bg-slate-950 text-white shadow-xs">
           주요 매크로 · 8대 지표
           <span class="text-[10px] px-1 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-bold">불안 점검</span>
@@ -51,15 +47,26 @@
 
     <section class="bg-white rounded-xl border border-slate-300 shadow-xs p-3 sm:p-4">
       <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5 sm:gap-3">
-        <div class="flex-1 space-y-1.5 border-l-4 border-amber-500 pl-2.5">
-          <h1 id="regime-title" class="text-sm sm:text-lg font-extrabold text-slate-950 tracking-tight leading-tight">
-            혼합 경계 구간 — 선별 대응 및 변동성 관리
-          </h1>
-          <div class="relative w-full max-w-md h-2 rounded-full bg-gradient-to-r from-emerald-600 via-amber-500 to-rose-600">
-            <div id="regime-marker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-white border-2 border-slate-950 shadow transition-all duration-500" style="left: 55%;"></div>
+        <div id="regime-accent-box" class="flex-1 space-y-1.5 border-l-4 border-amber-500 pl-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-1.5">
+            <h1 id="regime-title" class="text-sm sm:text-lg font-extrabold text-slate-950 tracking-tight leading-tight">
+              혼합 경계 구간 — 선별 대응 및 변동성 관리
+            </h1>
+            <div id="regime-counts" class="flex items-center gap-1 text-[10px] font-extrabold"></div>
+          </div>
+          <div class="space-y-0.5 max-w-lg">
+            <div class="relative w-full h-2.5 rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 via-65% to-rose-600 shadow-inner">
+              <div id="regime-marker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[2.5px] border-slate-950 shadow transition-all duration-500" style="left: 62%;"></div>
+            </div>
+            <div class="flex justify-between text-[9px] font-bold text-slate-500 px-0.5 leading-none">
+              <span>안정(정상)</span>
+              <span>주의(중립)</span>
+              <span>경계</span>
+              <span>위험</span>
+            </div>
           </div>
           <p id="regime-summary" class="text-[11px] sm:text-xs text-slate-700 font-medium leading-tight">
-            판정 가능한 핵심 지표 중 경계 신호를 추적합니다. 상단 8개 지표를 탭해 하단 추이를 확인하세요.
+            8대 지표 판정 결과를 종합해 현재 시장 국면을 표시합니다.
           </p>
         </div>
         <div id="regime-pillars" class="grid grid-cols-4 gap-1.5 shrink-0"></div>
@@ -84,43 +91,51 @@
         <span class="text-[11px] text-slate-600 font-medium hidden sm:inline">추이와 변화폭을 확인하세요</span>
       </div>
 
-      <div class="grid grid-cols-1 lg:grid-cols-12">
-        <aside class="lg:col-span-3 border-b lg:border-b-0 lg:border-r border-slate-200 p-2 sm:p-3 bg-slate-50/70">
-          <div id="sidebar-list" class="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-x-visible"></div>
-        </aside>
-
-        <main class="lg:col-span-9 p-3 sm:p-4 space-y-2.5 sm:space-y-3.5">
-          <div class="flex items-start justify-between gap-2">
-            <div class="space-y-0.5">
+      <main class="p-3 sm:p-4 space-y-2.5 sm:space-y-3.5">
+        <div class="flex items-start justify-between gap-2">
+          <div class="space-y-0.5">
+            <div class="flex flex-wrap items-center gap-1.5">
               <h3 id="chart-title" class="text-sm sm:text-lg font-extrabold text-slate-950 leading-tight">미국 국채·회사채 비교</h3>
-              <p id="chart-subtitle" class="text-[11px] sm:text-xs text-slate-700 leading-tight">
-                미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다.
-              </p>
+              <span id="detail-status-badge" class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold leading-none border bg-amber-100 text-amber-900 border-amber-300">경계</span>
             </div>
-            <span id="chart-updated-badge" class="shrink-0 text-[10px] sm:text-[11px] px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 font-bold leading-tight">
-              기준일 -
-            </span>
+            <p id="chart-subtitle" class="text-[11px] sm:text-xs text-slate-700 leading-tight">미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다.</p>
           </div>
+          <span id="chart-updated-badge" class="shrink-0 text-[10px] sm:text-[11px] px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 font-bold leading-tight">기준일 -</span>
+        </div>
 
-          <div id="summary-metrics-grid" class="grid grid-cols-3 gap-1.5 sm:gap-2.5"></div>
-
-          <div class="flex flex-wrap items-center justify-between gap-1.5">
-            <div class="inline-flex rounded-lg bg-slate-200 p-0.5" role="group" aria-label="차트 표시 단위 전환">
-              <button id="btn-mode-abs" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">절대값</button>
-              <button id="btn-mode-change" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">변화폭</button>
-            </div>
-            <div class="inline-flex rounded-lg bg-slate-200 p-0.5" role="group" aria-label="조회 기간 선택">
-              <button data-range="30" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">1M</button>
-              <button data-range="90" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">3M</button>
-              <button data-range="180" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">6M</button>
-            </div>
+        <div id="indicator-insight-box" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 space-y-1 text-[11px] sm:text-xs leading-snug">
+          <div class="flex items-start gap-1.5">
+            <span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold leading-none mt-0.5">핵심 의미</span>
+            <p id="insight-meaning" class="text-slate-800 font-medium">-</p>
           </div>
-
-          <div class="relative w-full h-[240px] sm:h-[320px] bg-white rounded-lg border border-slate-200 p-1.5 sm:p-2.5">
-            <canvas id="macroChart"></canvas>
+          <div class="flex items-start gap-1.5">
+            <span id="insight-diagnosis-label" class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-bold leading-none mt-0.5">현재 해석</span>
+            <p id="insight-diagnosis" class="text-slate-950 font-semibold">-</p>
           </div>
-        </main>
-      </div>
+          <div class="flex items-start gap-1.5 pt-0.5 border-t border-slate-200/80">
+            <span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold leading-none mt-0.5">판정 기준</span>
+            <p id="insight-criteria" class="text-[10px] sm:text-[11px] text-slate-600 font-medium">-</p>
+          </div>
+        </div>
+
+        <div id="summary-metrics-grid" class="grid grid-cols-3 gap-1.5 sm:gap-2.5"></div>
+
+        <div class="flex flex-wrap items-center justify-between gap-1.5">
+          <div class="inline-flex rounded-lg bg-slate-200 p-0.5" role="group" aria-label="차트 표시 단위 전환">
+            <button id="btn-mode-abs" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">절대값</button>
+            <button id="btn-mode-change" type="button" class="px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">변화폭</button>
+          </div>
+          <div class="inline-flex rounded-lg bg-slate-200 p-0.5" role="group" aria-label="조회 기간 선택">
+            <button data-range="30" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">1M</button>
+            <button data-range="90" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">3M</button>
+            <button data-range="180" type="button" class="range-btn px-2.5 py-1 rounded-md text-[11px] font-bold leading-none transition">6M</button>
+          </div>
+        </div>
+
+        <div class="relative w-full h-[240px] sm:h-[320px] bg-white rounded-lg border border-slate-200 p-1.5 sm:p-2.5">
+          <canvas id="macroChart"></canvas>
+        </div>
+      </main>
     </section>
 
     <footer class="text-center text-[11px] text-slate-600 py-1 leading-tight">
@@ -160,19 +175,24 @@
       return {
         generated_at: '2026-12-17 07:15 KST (샘플)',
         regime: {
-          title: '혼합 경계 구간 — 선별 대응 및 변동성 관리',
-          summary: '판정 가능한 8개 지표 중 경계 4개, 반전 2개입니다. 국채 금리 및 신용 스프레드 변화폭을 집중 점검하세요.',
-          risk_score: 58,
+          title: '혼합 경계 구간 — 재긴축·고금리 압박 속 신용 양극화',
+          summary: '8대 지표 판정: 위험 2 · 경계 5 · 주의 0 · 안정 1 (종합 리스크 68/100점). 상단 카드를 탭해 핵심 의미와 판정 기준을 확인하세요.',
+          risk_score: 68,
+          counts: { 위험: 2, 경계: 5, 주의: 0, 안정: 1 },
           pillars: [
-            { id: 'trend', label: '추세', status: '경계' },
-            { id: 'breadth', label: '참여 폭', status: '반전' },
-            { id: 'volatility', label: '변동성·심리', status: '중립' },
-            { id: 'macro_credit', label: '거시·신용', status: '경계' },
+            { id: 'rates', label: '금리·정책', status: '위험' },
+            { id: 'cycle', label: '경기·커브', status: '경계' },
+            { id: 'volatility', label: '변동성·증시', status: '경계' },
+            { id: 'liquidity', label: '달러·원자재', status: '경계' },
           ],
         },
         cards: [
           {
-            id: 'us10y', title: '미 10년물', sidebar_desc: '금리와 신용 부담이 커졌나?', display_value: '4.89%', sub_text: '60D -7bp', updated_at: '2026-12-16',
+            id: 'us10y', title: '미 10년물', status: '위험',
+            meaning: '글로벌 자산의 할인율(중력). 금리가 높을수록 주식 밸류에이션과 기업 조달 비용을 압박합니다.',
+            criteria: '안정 3.5~4.2% · 주의 4.2~4.5% · 경계 4.5~5.0% · 위험 5.0%↑(CCC 17%↑)',
+            diagnosis: '국채 10년물(4.89%)이 5% 턱밑이며, CCC 회사채 금리(18.31%) 급등으로 한계기업 신용 스트레스가 뚜렷합니다.',
+            sidebar_desc: '금리와 신용 부담이 커졌나?', display_value: '4.89%', sub_text: '60D -7bp', updated_at: '2026-12-16',
             chart_title: '미국 국채·회사채 비교', chart_subtitle: '미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다.',
             unit: '%', change_unit: 'bp', default_mode: 'change',
             summary_metrics: [
@@ -188,7 +208,11 @@
             timeseries: merge({ us10y: synthesizeWalk(dates, 4.89, 0.05, -0.002, 101), ccc: synthesizeWalk(dates, 18.31, 0.14, 0.008, 202), bb: synthesizeWalk(dates, 7.08, 0.06, 0.003, 303) }),
           },
           {
-            id: 'curve', title: '10Y-3M 커브', sidebar_desc: '경기 둔화 신호가 있나?', display_value: '+0.62%p', sub_text: '정상화', updated_at: '2026-12-16',
+            id: 'curve', title: '10Y-3M 커브', status: '안정',
+            meaning: '경기 침체 선행 지표. 역전(-)은 긴축 과잉을, 역전 후 급격한 정상화(+)는 침체 직전 경계 신호를 뜻합니다.',
+            criteria: '안정 +0.5~+1.5%p · 주의 0~+0.5%p · 경계 -0.5~0%p · 위험 -0.5%p↓',
+            diagnosis: '장단기 금리차(+0.62%p)가 역전을 벗어나 정상화 구간에 안착해 당장의 급격한 침체 신호는 아닙니다.',
+            sidebar_desc: '경기 둔화 신호가 있나?', display_value: '+0.62%p', sub_text: '정상화', updated_at: '2026-12-16',
             chart_title: '장단기 금리차 (10Y-3M & 10Y-2Y)', chart_subtitle: '역전 해소 이후 정상화 흐름과 0%p 기준선 대비 여유폭을 점검합니다.',
             unit: '%p', change_unit: 'bp', default_mode: 'abs',
             summary_metrics: [
@@ -202,7 +226,11 @@
             timeseries: merge({ t10y3m: synthesizeWalk(dates, 0.62, 0.04, 0.004, 404), t10y2y: synthesizeWalk(dates, 0.48, 0.03, 0.003, 505) }),
           },
           {
-            id: 'fed_rate', title: '연준 기준금리', sidebar_desc: '통화 정책 긴축 강도는?', display_value: '4.00~4.25%', sub_text: '실효 4.14% · 12/15', updated_at: '2026-12-15',
+            id: 'fed_rate', title: '연준 기준금리', status: '위험',
+            meaning: '통화 정책의 방향성(긴축 vs 완화). 절대 수준과 함께 인상·동결·인하 사이클 전환이 핵심입니다.',
+            criteria: '안정 완화/중립 · 주의 동결 유지 · 경계 고금리 장기화(4%↑) · 위험 재인상',
+            diagnosis: '12월 FOMC 금리 인상(실효 4.14%)으로 시장의 완화 기대가 꺾이며 매파적 재긴축 기조로 전환되었습니다.',
+            sidebar_desc: '통화 정책 긴축 강도는?', display_value: '4.00~4.25%', sub_text: '실효 4.14% · 12/15', updated_at: '2026-12-15',
             chart_title: '연준 기준금리 및 실효금리(EFFR)', chart_subtitle: 'FOMC 목표 범위 상·하단과 실제 단기 자금시장 실효금리를 비교합니다.',
             unit: '%', change_unit: 'bp', default_mode: 'abs',
             summary_metrics: [
@@ -220,7 +248,11 @@
             }),
           },
           {
-            id: 'vix', title: 'CBOE VIX', sidebar_desc: '주가가 얼마나 흔들릴까?', display_value: '21.91', sub_text: 'VIX/3M 0.89', updated_at: '2026-12-16',
+            id: 'vix', title: 'CBOE VIX', status: '경계',
+            meaning: '향후 30일 주식시장 예상 변동성(공포지수). VIX/VIX3M이 1.0을 넘으면 단기 패닉(백워데이션) 신호입니다.',
+            criteria: '안정 15 미만 · 주의 15~20 · 경계 20~25 · 위험 25↑ 또는 VIX/3M ≥ 1.0',
+            diagnosis: 'VIX(21.91)가 심리적 경계선(20)을 상회하나 VIX/3M(0.89)이 1.0 미만이라 전면 투매 단계는 아닙니다.',
+            sidebar_desc: '주가가 얼마나 흔들릴까?', display_value: '21.91', sub_text: 'VIX/3M 0.89', updated_at: '2026-12-16',
             chart_title: '시장 변동성 (CBOE VIX & VIX3M)', chart_subtitle: '단기 공포지수(VIX)와 3개월 변동성(VIX3M)의 기간구조를 추적합니다.',
             unit: 'pt', change_unit: '%', default_mode: 'abs',
             summary_metrics: [
@@ -234,7 +266,11 @@
             timeseries: merge({ vix: synthesizeWalk(dates, 21.91, 1.1, 0.03, 606), vix3m: synthesizeWalk(dates, 24.6, 0.7, 0.02, 707) }),
           },
           {
-            id: 'dxy', title: '달러 (DXY)', sidebar_desc: '강달러 압력이 커졌나?', display_value: '106.30', sub_text: '1M +2.7%', updated_at: '2026-12-16',
+            id: 'dxy', title: '달러 (DXY)', status: '경계',
+            meaning: '글로벌 자금의 안전자산 쏠림과 신흥국 유동성 압박 강도를 보여줍니다.',
+            criteria: '안정 100 미만 · 주의 100~104 · 경계 104~107 · 위험 107↑(1M +4%↑)',
+            diagnosis: '매파적 연준과 고금리가 맞물리며 106선을 돌파한 강달러 구간으로, 글로벌 유동성에 하방 압력입니다.',
+            sidebar_desc: '강달러 압력이 커졌나?', display_value: '106.30', sub_text: '1M +2.7%', updated_at: '2026-12-16',
             chart_title: '미국 달러 인덱스 (DXY)', chart_subtitle: '글로벌 유동성과 신흥국 자금 흐름에 영향을 미치는 달러 강도를 확인합니다.',
             unit: 'pt', change_unit: '%', default_mode: 'abs',
             summary_metrics: [{ label: '달러 인덱스 (DXY)', value: '106.30', change_1m: '1개월 +2.7%', color: '#0f766e' }],
@@ -242,7 +278,11 @@
             timeseries: merge({ dxy: synthesizeWalk(dates, 106.3, 0.45, 0.04, 808) }),
           },
           {
-            id: 'kospi', title: 'KOSPI', sidebar_desc: '국내 증시 상대 강도는?', display_value: '5,153.7', sub_text: '+2.26%', updated_at: '2026-12-17',
+            id: 'kospi', title: 'KOSPI', status: '경계',
+            meaning: '글로벌 제조업·수출 경기 및 신흥국 위험자산 선호도를 반영하는 민감한 풍향계입니다.',
+            criteria: '안정 추세 상승 · 주의 횡보(±3%) · 경계 변동성 확대 · 위험 추세 이탈(-7%↓)',
+            diagnosis: '지수 레벨은 견조하나 일간 ±2~5%의 큰 변동성이 출현해 추격 매수보다 변동성 관리가 필요합니다.',
+            sidebar_desc: '국내 증시 상대 강도는?', display_value: '5,153.7', sub_text: '+2.26%', updated_at: '2026-12-17',
             chart_title: 'KOSPI vs S&P 500 상대 추이', chart_subtitle: '변화폭(%) 모드에서 국내 증시와 미국 대표 지수의 상대 성과를 비교하세요.',
             unit: 'pt', change_unit: '%', default_mode: 'change',
             summary_metrics: [
@@ -256,7 +296,11 @@
             timeseries: merge({ kospi: synthesizeWalk(dates, 5153.7, 45, 3.2, 909), sp500: synthesizeWalk(dates, 6042.5, 38, 2.5, 1010) }),
           },
           {
-            id: 'commodities', title: '금(GLD) / 원유', sidebar_desc: '안전자산 vs 인플레 자산', display_value: '$335.1', sub_text: 'GLD -5.1% · USO -5.5%', updated_at: '2026-12-16',
+            id: 'commodities', title: '금(GLD) / 원유', status: '경계',
+            meaning: '금은 통화가치 헤지·안전자산, 원유는 경기 수요·인플레 압력입니다. 동반 하락은 유동성 수축 신호입니다.',
+            criteria: '안정 균형 · 주의 혼조 · 경계 동반 약세(-4%↓)/유가 급등 · 위험 금↑+원유↓ 괴리',
+            diagnosis: '강달러(106.3) 여파로 금(-5.1%)과 원유(-5.5%)가 동반 조정받으며 달러 유동성 수축을 시사합니다.',
+            sidebar_desc: '안전자산 vs 인플레 자산', display_value: '$335.1', sub_text: 'GLD -5.1% · USO -5.5%', updated_at: '2026-12-16',
             chart_title: '원자재 비교 (금 GLD vs 원유 USO)', chart_subtitle: '안전자산(금)과 경기·물가 민감 자산(원유)의 상대 흐름을 비교합니다.',
             unit: '$', change_unit: '%', default_mode: 'change',
             summary_metrics: [
@@ -270,7 +314,11 @@
             timeseries: merge({ gld: synthesizeWalk(dates, 335.1, 3.2, -0.15, 1111), uso: synthesizeWalk(dates, 71.4, 1.1, -0.05, 1212) }),
           },
           {
-            id: 'macro', title: '근원 CPI / 실업률', sidebar_desc: '물가와 고용은 안정적인가?', display_value: '2.9% / 4.0%', sub_text: 'GDPNow 1.5% · 12/9', updated_at: '2026-12-10',
+            id: 'macro', title: '근원 CPI / 실업률', status: '경계',
+            meaning: '연준의 양대 책무(물가 목표 2.0% + 완전고용). 물가 반등과 고용 둔화가 겹치면 스태그플레이션 위험이 커집니다.',
+            criteria: '안정 CPI ≤2.4% · 주의 2.5~2.7% · 경계 2.8~3.2% · 위험 3.3%↑ 또는 실업률 4.8%↑',
+            diagnosis: '실업률(4.0%)은 탄탄하지만 근원 CPI가 2.9%로 재반등하며 연준의 정책 여유를 제약하고 있습니다.',
+            sidebar_desc: '물가와 고용은 안정적인가?', display_value: '2.9% / 4.0%', sub_text: 'GDPNow 1.5% · 12/9', updated_at: '2026-12-10',
             chart_title: '미국 근원 CPI(YoY) 및 실업률', chart_subtitle: '연준의 양대 책무인 물가 안정과 고용 시장 추이를 함께 확인합니다.',
             unit: '%', change_unit: 'bp', default_mode: 'abs',
             summary_metrics: [
@@ -298,17 +346,37 @@
     }
 
     function getStatusStyle(status) {
-      if (status === '경계') return { badge: 'bg-rose-100 text-rose-900 border-rose-300', dot: 'bg-rose-600' };
-      if (status === '반전') return { badge: 'bg-emerald-100 text-emerald-900 border-emerald-300', dot: 'bg-emerald-600' };
-      if (status === '정상') return { badge: 'bg-sky-100 text-sky-900 border-sky-300', dot: 'bg-sky-600' };
-      return { badge: 'bg-slate-200 text-slate-900 border-slate-300', dot: 'bg-slate-600' };
+      if (status === '위험') return { badge: 'bg-rose-100 text-rose-900 border-rose-300', dot: 'bg-rose-600', darkBadge: 'bg-rose-500/25 text-rose-200 border-rose-400/40' };
+      if (status === '경계') return { badge: 'bg-amber-100 text-amber-900 border-amber-300', dot: 'bg-amber-600', darkBadge: 'bg-amber-500/25 text-amber-200 border-amber-400/40' };
+      if (status === '주의' || status === '중립') return { badge: 'bg-sky-100 text-sky-900 border-sky-300', dot: 'bg-sky-600', darkBadge: 'bg-sky-500/25 text-sky-200 border-sky-400/40' };
+      if (status === '안정' || status === '정상' || status === '반전') return { badge: 'bg-emerald-100 text-emerald-900 border-emerald-300', dot: 'bg-emerald-600', darkBadge: 'bg-emerald-500/25 text-emerald-200 border-emerald-400/40' };
+      return { badge: 'bg-slate-200 text-slate-900 border-slate-300', dot: 'bg-slate-600', darkBadge: 'bg-slate-700 text-slate-200 border-slate-500' };
     }
 
     function renderRegime() {
-      const { regime } = state.data;
+      const { regime, cards } = state.data;
+      const score = Math.min(96, Math.max(4, regime.risk_score || 50));
       document.getElementById('regime-title').textContent = regime.title;
       document.getElementById('regime-summary').textContent = regime.summary;
-      document.getElementById('regime-marker').style.left = `${Math.min(96, Math.max(4, regime.risk_score || 50))}%`;
+      document.getElementById('regime-marker').style.left = `${score}%`;
+
+      const accentBox = document.getElementById('regime-accent-box');
+      const borderColor = score >= 75 ? 'border-rose-600' : score >= 55 ? 'border-amber-500' : score >= 35 ? 'border-sky-500' : 'border-emerald-500';
+      accentBox.className = `flex-1 space-y-1.5 border-l-4 ${borderColor} pl-2.5`;
+
+      const counts = regime.counts || cards.reduce((acc, c) => {
+        const s = c.status || '주의';
+        acc[s] = (acc[s] || 0) + 1;
+        return acc;
+      }, { 위험: 0, 경계: 0, 주의: 0, 안정: 0 });
+
+      document.getElementById('regime-counts').innerHTML = ['위험', '경계', '주의', '안정']
+        .filter((k) => (counts[k] || 0) > 0)
+        .map((k) => {
+          const st = getStatusStyle(k);
+          return `<span class="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full border ${st.badge} leading-none">${k} ${counts[k]}</span>`;
+        }).join('');
+
       document.getElementById('regime-pillars').innerHTML = regime.pillars.map((p) => {
         const st = getStatusStyle(p.status);
         return `<div class="rounded-lg bg-slate-100 border border-slate-200 px-1.5 py-1.5 text-center">
@@ -320,35 +388,35 @@
       }).join('');
     }
 
+    const DEFAULT_CARD_DESCS = {
+      us10y: '금리와 신용 부담이 커졌나?', curve: '경기 둔화 신호가 있나?',
+      fed_rate: '통화 정책 긴축 강도는?', vix: '주가가 얼마나 흔들릴까?',
+      dxy: '강달러 압력이 커졌나?', kospi: '국내 증시 상대 강도는?',
+      commodities: '안전자산 vs 인플레 자산', macro: '물가와 고용은 안정적인가?',
+    };
+
     function renderTopCards() {
       const grid = document.getElementById('kpi-cards-grid');
       grid.innerHTML = state.data.cards.map((card) => {
         const isActive = card.id === state.selectedCardId;
+        const status = card.status || '주의';
+        const st = getStatusStyle(status);
+        const badgeCls = isActive ? st.darkBadge : st.badge;
+        const desc = card.sidebar_desc || DEFAULT_CARD_DESCS[card.id] || '';
         const activeClasses = isActive
           ? 'bg-slate-950 border-slate-950 text-white shadow-md ring-2 ring-emerald-500/40'
           : 'bg-white border-slate-300 text-slate-950 hover:border-slate-500 hover:bg-slate-50';
         return `<button type="button" data-card-id="${card.id}" class="kpi-card-btn text-left rounded-lg border p-2 sm:p-2.5 transition-all duration-150 focus:outline-none leading-tight ${activeClasses}">
-          <div class="text-[11px] font-bold ${isActive ? 'text-emerald-300' : 'text-slate-700'} truncate">${card.title}</div>
+          <div class="flex items-center justify-between gap-1">
+            <span class="text-[11px] font-bold ${isActive ? 'text-emerald-300' : 'text-slate-700'} truncate">${card.title}</span>
+            <span class="shrink-0 px-1.5 py-0.5 rounded text-[9px] font-extrabold leading-none border ${badgeCls}">${status}</span>
+          </div>
           <div class="mt-0.5 text-sm sm:text-base font-extrabold ${isActive ? 'text-white' : 'text-slate-950'} tracking-tight truncate">${card.display_value}</div>
           <div class="mt-0.5 text-[10px] font-semibold ${isActive ? 'text-slate-300' : 'text-slate-600'} truncate">${card.sub_text || '-'}</div>
+          <div class="mt-1 pt-1 border-t ${isActive ? 'border-slate-800 text-slate-300' : 'border-slate-200 text-slate-600'} text-[10px] font-medium truncate">${desc}</div>
         </button>`;
       }).join('');
       grid.querySelectorAll('.kpi-card-btn').forEach((btn) => btn.addEventListener('click', () => selectCard(btn.dataset.cardId)));
-    }
-
-    function renderSidebar() {
-      const list = document.getElementById('sidebar-list');
-      list.innerHTML = state.data.cards.map((card) => {
-        const isActive = card.id === state.selectedCardId;
-        return `<button type="button" data-card-id="${card.id}" class="sidebar-btn shrink-0 lg:shrink text-left rounded-lg px-2.5 py-1.5 lg:py-2 transition-all border leading-tight ${isActive ? 'bg-slate-950 border-slate-950 text-white shadow-xs' : 'bg-white border-slate-200 text-slate-900 hover:border-slate-400'}">
-          <div class="flex items-center justify-between gap-2">
-            <span class="text-[11px] font-bold ${isActive ? 'text-emerald-300' : 'text-slate-700'}">${card.title}</span>
-            <span class="text-[11px] font-extrabold ${isActive ? 'text-white' : 'text-slate-950'}">${card.display_value}</span>
-          </div>
-          <div class="mt-0.5 text-[11px] ${isActive ? 'text-slate-300' : 'text-slate-600'} hidden lg:block truncate">${card.sidebar_desc || card.chart_title}</div>
-        </button>`;
-      }).join('');
-      list.querySelectorAll('.sidebar-btn').forEach((btn) => btn.addEventListener('click', () => selectCard(btn.dataset.cardId)));
     }
 
     function updateToggleButtons(card) {
@@ -372,6 +440,24 @@
       document.getElementById('chart-title').textContent = card.chart_title || card.title;
       document.getElementById('chart-subtitle').textContent = card.chart_subtitle || '';
       document.getElementById('chart-updated-badge').textContent = `기준일 ${card.updated_at || '-'}`;
+
+      const status = card.status || '주의';
+      const st = getStatusStyle(status);
+      const badgeEl = document.getElementById('detail-status-badge');
+      badgeEl.className = `inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] sm:text-[11px] font-extrabold leading-none border ${st.badge}`;
+      badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${status}`;
+
+      const insightBox = document.getElementById('indicator-insight-box');
+      if (card.meaning || card.diagnosis || card.criteria) {
+        insightBox.classList.remove('hidden');
+        document.getElementById('insight-meaning').textContent = card.meaning || '-';
+        document.getElementById('insight-diagnosis').textContent = card.diagnosis || '-';
+        document.getElementById('insight-criteria').textContent = card.criteria || '-';
+        const diagLabel = document.getElementById('insight-diagnosis-label');
+        if (diagLabel) diagLabel.textContent = state.data.ai_enhanced ? 'AI 해석' : '현재 해석';
+      } else {
+        insightBox.classList.add('hidden');
+      }
 
       const summaryGrid = document.getElementById('summary-metrics-grid');
       const metrics = card.summary_metrics || [];
@@ -462,12 +548,13 @@
       state.selectedCardId = cardId;
       const card = state.data.cards.find((c) => c.id === cardId);
       if (card && card.default_mode) state.mode = card.default_mode;
-      renderTopCards(); renderSidebar(); renderDetailChart();
+      renderTopCards(); renderDetailChart();
     }
 
     function applyDashboardData(json, sourceLabel) {
       state.data = json;
-      document.getElementById('data-source-badge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ${sourceLabel}`;
+      const aiTag = json.ai_enhanced ? ' · AI' : '';
+      document.getElementById('data-source-badge').innerHTML = `<span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span> ${sourceLabel}${aiTag}`;
       document.getElementById('last-updated').textContent = `업데이트: ${json.generated_at || '-'}`;
       renderRegime();
       selectCard(json.cards[0]?.id || 'us10y');
