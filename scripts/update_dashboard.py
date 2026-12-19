@@ -160,10 +160,7 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
     end_date = series.index[-1]
     target_date = end_date - timedelta(days=calendar_days)
     past = series[series.index <= target_date]
-    if past.empty:
-        base_val = float(series.iloc[0])
-    else:
-        base_val = float(past.iloc[-1])
+    base_val = float(series.iloc[0]) if past.empty else float(past.iloc[-1])
 
     curr_val = float(series.iloc[-1])
     if mode == "bp":
@@ -264,17 +261,18 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     # 4. CBOE VIX
     vix = m.get("vix")
     vix_ratio = m.get("vix_ratio")
-    if (vix is not None and vix >= 25.0) or (vix_ratio is not None and vix_ratio >= 1.0):
+    if vix is None:
+        st, diag = "주의", "VIX 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif vix >= 25.0 or (vix_ratio is not None and vix_ratio >= 1.0):
         st = "위험"
-        diag = f"VIX({vix:.2f}) 급등 또는 백워데이션(VIX/3M {vix_ratio:.2f} ≥ 1.0)으로 패닉성 투매 주의 구간입니다." if (vix and vix_ratio) else "단기 변동성 급등으로 패닉성 투매 주의 구간입니다."
-    elif (vix is not None and vix >= 20.0) or (vix_ratio is not None and vix_ratio >= 0.95):
+        diag = f"VIX({vix:.2f}) 급등 또는 백워데이션(VIX/3M {vix_ratio:.2f} ≥ 1.0)으로 패닉성 투매 주의 구간입니다." if vix_ratio else "단기 변동성 급등으로 패닉성 투매 주의 구간입니다."
+    elif vix >= 20.0 or (vix_ratio is not None and vix_ratio >= 0.95):
         st = "경계"
-        diag = f"VIX({vix:.2f})가 경계선(20)을 상회하나 기간구조(VIX/3M {vix_ratio:.2f})는 콘탱고를 유지 중입니다." if (vix and vix_ratio) else "변동성 경계 구간입니다."
-    elif vix is not None and vix >= 15.0:
+        diag = f"VIX({vix:.2f})가 경계선(20)을 상회하나 기간구조(VIX/3M {vix_ratio:.2f})는 콘탱고를 유지 중입니다." if vix_ratio else "변동성 경계 구간입니다."
+    elif vix >= 15.0:
         st, diag = "주의", f"VIX({vix:.2f})가 평년 중립 구간에서 완만한 경계심을 반영 중입니다."
     else:
-        st = "안정"
-        diag = f"VIX({vix:.2f})가 15 미만으로 시장 변동성과 공포 심리가 매우 안정적인 구간입니다." if vix else "시장 변동성과 공포 심리가 매우 안정적인 구간입니다."
+        st, diag = "안정", f"VIX({vix:.2f})가 15 미만으로 시장 변동성과 공포 심리가 매우 안정적인 구간입니다."
     results["vix"] = {
         "status": st,
         "meaning": "향후 30일 주식시장 예상 변동성(공포지수). VIX/VIX3M이 1.0을 넘으면 단기 패닉 신호입니다.",
@@ -285,11 +283,13 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     # 5. 달러 인덱스 (DXY)
     dxy = m.get("dxy")
     dxy_1m = m.get("dxy_1m_pct") or 0
-    if (dxy is not None and dxy >= 107.0) or dxy_1m >= 4.0:
-        st, diag = "위험", f"강달러({dxy:.2f}, 1M {dxy_1m:+.1f}%)가 글로벌 유동성과 신흥국을 강하게 압박 중입니다." if dxy else "강달러 위험 구간입니다."
-    elif dxy is not None and dxy >= 104.0:
+    if dxy is None:
+        st, diag = "주의", "달러 인덱스 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif dxy >= 107.0 or dxy_1m >= 4.0:
+        st, diag = "위험", f"강달러({dxy:.2f}, 1M {dxy_1m:+.1f}%)가 글로벌 유동성과 신흥국을 강하게 압박 중입니다."
+    elif dxy >= 104.0:
         st, diag = "경계", f"DXY({dxy:.2f})가 104선을 상회하며 위험자산에 하방 압력으로 작용합니다."
-    elif dxy is not None and dxy >= 100.0:
+    elif dxy >= 100.0:
         st, diag = "주의", f"DXY({dxy:.2f})가 100~104 박스권에서 방향성을 탐색 중입니다."
     else:
         st, diag = "안정", "완만한 약달러 환경으로 글로벌 유동성에 우호적입니다."
@@ -302,14 +302,16 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
 
     # 6. KOSPI
     kospi_1m = m.get("kospi_1m_pct")
-    if kospi_1m is not None and kospi_1m <= -7.0:
+    if kospi_1m is None:
+        st, diag = "주의", "KOSPI 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif kospi_1m <= -7.0:
         st, diag = "위험", f"KOSPI가 최근 1개월 {kospi_1m:+.2f}% 급락하며 추세 이탈 신호가 발생했습니다."
-    elif kospi_1m is not None and (kospi_1m <= -3.0 or abs(kospi_1m) >= 6.0):
+    elif kospi_1m <= -3.0 or abs(kospi_1m) >= 6.0:
         st, diag = "경계", f"KOSPI 1개월 변동폭({kospi_1m:+.2f}%)이 확대되어 변동성 관리가 필요합니다."
-    elif kospi_1m is not None and kospi_1m < 1.0:
+    elif kospi_1m < 1.0:
         st, diag = "주의", f"KOSPI({kospi_1m:+.2f}%)가 횡보·숨고르기 흐름을 보이고 있습니다."
     else:
-        st, diag = "안정", f"KOSPI가 완만한 추세 상승({kospi_1m:+.2f}%) 흐름을 유지 중입니다." if kospi_1m is not None else "안정 흐름입니다."
+        st, diag = "안정", f"KOSPI가 완만한 추세 상승({kospi_1m:+.2f}%) 흐름을 유지 중입니다."
     results["kospi"] = {
         "status": st,
         "meaning": "글로벌 제조업·수출 경기 및 신흥국 위험자산 선호도를 반영하는 민감한 풍향계입니다.",
@@ -318,16 +320,21 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     }
 
     # 7. 금(GLD) / 원유(USO)
-    gld_1m = m.get("gld_1m_pct") or 0
-    uso_1m = m.get("uso_1m_pct") or 0
-    if gld_1m >= 5.0 and uso_1m <= -5.0:
-        st, diag = "위험", f"금 급등({gld_1m:+.1f}%)과 원유 급락({uso_1m:+.1f}%)이 겹친 경기 침체·스태그 공포 신호입니다."
-    elif (gld_1m <= -4.0 and uso_1m <= -4.0) or uso_1m >= 10.0:
-        st, diag = "경계", f"금({gld_1m:+.1f}%)·원유({uso_1m:+.1f}%) 동반 약세 또는 유가 급등으로 유동성·물가 경계가 필요합니다."
-    elif abs(gld_1m) >= 3.0 or abs(uso_1m) >= 4.0:
-        st, diag = "주의", f"원자재 시장(GLD {gld_1m:+.1f}%, USO {uso_1m:+.1f}%)이 혼조·조정 흐름을 보이고 있습니다."
+    gld_1m = m.get("gld_1m_pct")
+    uso_1m = m.get("uso_1m_pct")
+    if gld_1m is None and uso_1m is None:
+        st, diag = "주의", "원자재 데이터 수집이 일시 지연되어 확인이 필요합니다."
     else:
-        st, diag = "안정", "금과 원유가 안정적인 범위에서 균형을 유지하고 있습니다."
+        g_val = gld_1m or 0
+        u_val = uso_1m or 0
+        if g_val >= 5.0 and u_val <= -5.0:
+            st, diag = "위험", f"금 급등({g_val:+.1f}%)과 원유 급락({u_val:+.1f}%)이 겹친 경기 침체·스태그 공포 신호입니다."
+        elif (g_val <= -4.0 and u_val <= -4.0) or u_val >= 10.0:
+            st, diag = "경계", f"금({g_val:+.1f}%)·원유({u_val:+.1f}%) 동반 약세 또는 유가 급등으로 유동성·물가 경계가 필요합니다."
+        elif abs(g_val) >= 3.0 or abs(u_val) >= 4.0:
+            st, diag = "주의", f"원자재 시장(GLD {g_val:+.1f}%, USO {u_val:+.1f}%)이 혼조·조정 흐름을 보이고 있습니다."
+        else:
+            st, diag = "안정", "금과 원유가 안정적인 범위에서 균형을 유지하고 있습니다."
     results["commodities"] = {
         "status": st,
         "meaning": "금은 통화가치 헤지·안전자산, 원유는 경기 수요·인플레 압력입니다. 동반 하락은 유동성 수축 신호입니다.",
@@ -371,7 +378,6 @@ def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any
 
     risk_score = round(total_score / max(1, len(card_evals)))
 
-    # 4대 축 요약 (8대 지표를 4개 축으로 매핑)
     rank = {"안정": 0, "주의": 1, "경계": 2, "위험": 3}
     worst = lambda keys: max((card_evals[k]["status"] for k in keys if k in card_evals), key=lambda s: rank.get(s, 0), default="주의")
 
@@ -537,6 +543,7 @@ def run_pipeline() -> Dict[str, Any]:
     v_dxy, d_dxy = latest_value(dxy)
     v_kospi, d_kospi = latest_value(kospi)
     v_gld, d_gld = latest_value(gld)
+    v_uso, _ = latest_value(uso)
     v_cpi, d_cpi = latest_value(core_cpi_yoy)
     v_unrate, _ = latest_value(unrate)
     v_bb, _ = latest_value(bb_yield)
@@ -545,9 +552,11 @@ def run_pipeline() -> Dict[str, Any]:
     # 변화폭 계산
     us10y_60d_bp = change_over_days(dgs10, 60, "bp")
     us10y_1m_bp = change_over_days(dgs10, 30, "bp")
+    curve_1m_bp = change_over_days(t10y3m, 30, "bp")
     effr_60d_bp = change_over_days(effr, 60, "bp")
     bb_1m_bp = change_over_days(bb_yield, 30, "bp")
     ccc_1m_bp = change_over_days(ccc_yield, 30, "bp")
+    vix_1m_pct = change_over_days(vix, 30, "pct")
     dxy_1m_pct = change_over_days(dxy, 30, "pct")
     kospi_1m_pct = change_over_days(kospi, 30, "pct")
     gld_1m_pct = change_over_days(gld, 30, "pct")
@@ -577,7 +586,7 @@ def run_pipeline() -> Dict[str, Any]:
             "id": "us10y",
             "title": "미 10년물",
             "sidebar_desc": "금리와 신용 부담이 커졌나?",
-            "display_value": f"{clean_num(v_us10y, 2)}%" if v_us10y is not None else "N/A",
+            "display_value": fmt_val(v_us10y, "%"),
             "sub_text": f"60D {us10y_60d_bp:+.0f}bp" if us10y_60d_bp is not None else "-",
             "updated_at": d_us10y,
             "chart_title": "미국 국채·회사채 비교",
@@ -608,7 +617,7 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "%p",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "10Y-3M 스프레드", "value": f"{v_curve:+.2f}%p" if v_curve is not None else "N/A", "change_1m": f"{change_over_days(t10y3m, 30, 'bp'):+.0f}bp" if not t10y3m.empty else "-", "color": "#2563eb"},
+                {"label": "10Y-3M 스프레드", "value": fmt_val(v_curve, "%p", signed=True), "change_1m": f"{curve_1m_bp:+.0f}bp" if curve_1m_bp is not None else "-", "color": "#2563eb"},
             ],
             "series_meta": [
                 {"key": "t10y3m", "name": "10Y-3M 금리차", "color": "#2563eb"},
@@ -641,16 +650,16 @@ def run_pipeline() -> Dict[str, Any]:
             "id": "vix",
             "title": "CBOE VIX",
             "sidebar_desc": "주가가 얼마나 흔들릴까?",
-            "display_value": f"{clean_num(v_vix, 2)}" if v_vix is not None else "N/A",
-            "sub_text": f"VIX/3M {clean_num(v_vix_ratio, 2)}" if v_vix_ratio is not None else "-",
+            "display_value": fmt_val(v_vix),
+            "sub_text": f"VIX/3M {fmt_val(v_vix_ratio)}" if v_vix_ratio is not None else "-",
             "updated_at": d_vix,
             "chart_title": "시장 변동성 (VIX & 기간구조)",
             "chart_subtitle": "단기 공포지수(VIX)와 중기 변동성(VIX3M)을 함께 추적합니다.",
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "근원 CPI (YoY)", "value": fmt_val(v_cpi, "%", digits=1), "change_1m": "월간 발표" if v_cpi is not None else "-", "color": "#e11d48"},
-                {"label": "실업률", "value": fmt_val(v_unrate, "%", digits=1), "change_1m": "월간 발표" if v_unrate is not None else "-", "color": "#0284c7"},
+                {"label": "CBOE VIX", "value": fmt_val(v_vix), "change_1m": f"1M {vix_1m_pct:+.1f}%" if vix_1m_pct is not None else "-", "color": "#dc2626"},
+                {"label": "VIX / VIX3M 비율", "value": fmt_val(v_vix_ratio), "change_1m": "1.0↑ 백워데이션 주의", "color": "#d97706"},
             ],
             "series_meta": [
                 {"key": "vix", "name": "VIX (1개월)", "color": "#dc2626"},
@@ -662,7 +671,7 @@ def run_pipeline() -> Dict[str, Any]:
             "id": "dxy",
             "title": "달러 (DXY)",
             "sidebar_desc": "강달러 압력이 커졌나?",
-            "display_value": f"{clean_num(v_dxy, 2)}" if v_dxy is not None else "N/A",
+            "display_value": fmt_val(v_dxy),
             "sub_text": f"1M {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-",
             "updated_at": d_dxy,
             "chart_title": "미국 달러 인덱스 (DXY)",
@@ -670,7 +679,7 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "달러 인덱스", "value": f"{clean_num(v_dxy, 2)}", "change_1m": f"{dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-", "color": "#0f766e"},
+                {"label": "달러 인덱스", "value": fmt_val(v_dxy), "change_1m": f"1M {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-", "color": "#0f766e"},
             ],
             "series_meta": [
                 {"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"},
@@ -689,7 +698,7 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "pt",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "KOSPI", "value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A", "change_1m": f"{kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-", "color": "#2563eb"},
+                {"label": "KOSPI", "value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A", "change_1m": f"1M {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-", "color": "#2563eb"},
             ],
             "series_meta": [
                 {"key": "kospi", "name": "KOSPI", "color": "#2563eb"},
@@ -701,7 +710,7 @@ def run_pipeline() -> Dict[str, Any]:
             "id": "commodities",
             "title": "금(GLD) / 원유",
             "sidebar_desc": "안전자산 vs 인플레 자산",
-            "display_value": f"${clean_num(v_gld, 1)}" if v_gld is not None else "N/A",
+            "display_value": fmt_val(v_gld, digits=1, prefix="$"),
             "sub_text": f"GLD {gld_1m_pct:+.1f}% · USO {uso_1m_pct:+.1f}%" if (gld_1m_pct is not None and uso_1m_pct is not None) else "-",
             "updated_at": d_gld,
             "chart_title": "원자재 비교 (금 GLD vs 원유 USO)",
@@ -709,8 +718,8 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "$",
             "change_unit": "%",
             "summary_metrics": [
-                {"label": "금 (GLD)", "value": f"${clean_num(v_gld, 1)}", "change_1m": f"{gld_1m_pct:+.1f}%" if gld_1m_pct is not None else "-", "color": "#ca8a04"},
-                {"label": "원유 (USO)", "value": f"${clean_num(latest_value(uso)[0], 1)}", "change_1m": f"{uso_1m_pct:+.1f}%" if uso_1m_pct is not None else "-", "color": "#334155"},
+                {"label": "금 (GLD)", "value": fmt_val(v_gld, digits=1, prefix="$"), "change_1m": f"1M {gld_1m_pct:+.1f}%" if gld_1m_pct is not None else "-", "color": "#ca8a04"},
+                {"label": "원유 (USO)", "value": fmt_val(v_uso, digits=1, prefix="$"), "change_1m": f"1M {uso_1m_pct:+.1f}%" if uso_1m_pct is not None else "-", "color": "#334155"},
             ],
             "series_meta": [
                 {"key": "gld", "name": "금 (GLD)", "color": "#ca8a04"},
@@ -730,8 +739,8 @@ def run_pipeline() -> Dict[str, Any]:
             "unit": "%",
             "change_unit": "bp",
             "summary_metrics": [
-                {"label": "근원 CPI (YoY)", "value": f"{clean_num(v_cpi, 1)}%", "change_1m": "월간 발표", "color": "#e11d48"},
-                {"label": "실업률", "value": f"{clean_num(v_unrate, 1)}%", "change_1m": "월간 발표", "color": "#0284c7"},
+                {"label": "근원 CPI (YoY)", "value": fmt_val(v_cpi, "%", digits=1), "change_1m": "월간 발표" if v_cpi is not None else "-", "color": "#e11d48"},
+                {"label": "실업률", "value": fmt_val(v_unrate, "%", digits=1), "change_1m": "월간 발표" if v_unrate is not None else "-", "color": "#0284c7"},
             ],
             "series_meta": [
                 {"key": "core_cpi", "name": "근원 CPI (YoY %)", "color": "#e11d48"},
