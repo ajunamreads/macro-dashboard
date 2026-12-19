@@ -1,12 +1,19 @@
 """
 매크로 리스크 대시보드 일일 자동 수집 및 가공 파이프라인
-설치 필요 패키지: pip install pandas numpy yfinance requests
+- Agent 2 (데이터 엔지니어): FRED 및 Yahoo Finance에서 원천 시계열 수집
+- Agent 3 (퀀트 분석): 변화폭(bp/%), VIX 기간구조, 국면(Regime) 판정 계산
+- Agent 5 (QA 검증): 결측치/NaN 검증 후 data/dashboard_data.json 출력
+
+설치 필요 패키지:
+    pip install pandas numpy yfinance requests
 """
+
 from __future__ import annotations
 
 import json
 import math
 import os
+import time
 from datetime import datetime, timedelta, timezone
 from io import StringIO
 from pathlib import Path
@@ -18,28 +25,91 @@ import requests
 import yfinance as yf
 
 OUTPUT_PATH = Path("data/dashboard_data.json")
-LOOKBACK_DAYS = 420
+LOOKBACK_DAYS = 420  # 1년 차트 + 60영업일 변화폭 계산 여유분
+
+
+# =============================================================================
+# 1. [Agent 2] 데이터 수집 모듈 (FRED + Yahoo Finance)
+# =============================================================================
+
+HTTP_HEADERS = {
+    "User-Agent": (
+        "Mozilla/5.0 (Windows NT 10.0; Win64; x64) "
+        "AppleWebKit/537.36 (KHTML, like Gecko) "
+        "Chrome/124.0.0.0 Safari/537.36"
+    ),
+    "Accept": "text/csv,application/json;q=0.9,*/*;q=0.8",
+}
 
 
 def fetch_fred_series(series_id: str, lookback_days: int = LOOKBACK_DAYS) -> pd.Series:
+    """
+    FRED 시계열 수집기:
+    1순위: FRED_API_KEY 환경변수가 있으면 공식 JSON API 호출 (GitHub Actions에서 가장 안정적)
+    2순위: 키가 없으면 브라우저 헤더 + 재시도로 공개 CSV 엔드포인트 호출
+    """
     start_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
-    url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start_date}"
-    resp = requests.get(url, timeout=20)
-    resp.raise_for_status()
-    df = pd.read_csv(StringIO(resp.text))
-    date_col, val_col = df.columns[0], df.columns[1]
-    df[date_col] = pd.to_datetime(df[date_col])
-    df[val_col] = pd.to_numeric(df[val_col], errors="coerce")
-    series = df.set_index(date_col)[val_col].dropna()
-    series.name = series_id
-    return series
+    api_key = os.getenv("FRED_API_KEY", "").strip()
+
+    # 1순위: 공식 FRED API (무료 키 보유 시)
+    if api_key:
+        api_url = (
+            "https://api.stlouisfed.org/fred/series/observations"
+            f"?series_id={series_id}&api_key={api_key}&file_type=json&observation_start={start_date}"
+        )
+        for attempt in range(3):
+            try:
+                resp = requests.get(api_url, headers=HTTP_HEADERS, timeout=25)
+                resp.raise_for_status()
+                obs = resp.json().get("observations", [])
+                rows = [
+                    (o["date"], o["value"])
+                    for o in obs
+                    if o.get("value") not in (None, "", ".")
+                ]
+                if not rows:
+                    raise ValueError(f"FRED API 응답에 유효 데이터가 없습니다: {series_id}")
+                df = pd.DataFrame(rows, columns=["date", "value"])
+                df["date"] = pd.to_datetime(df["date"])
+                df["value"] = pd.to_numeric(df["value"], errors="coerce")
+                series = df.set_index("date")["value"].dropna()
+                series.name = series_id
+                return series
+            except Exception as exc:
+                print(f"[WARN] FRED API 실패 ({series_id}, 시도 {attempt + 1}/3): {exc}")
+                time.sleep(1.5 * (attempt + 1))
+
+    # 2순위: 공개 CSV 엔드포인트 (브라우저 헤더 + 3회 재시도)
+    csv_url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start_date}"
+    last_err: Optional[Exception] = None
+    for attempt in range(3):
+        try:
+            resp = requests.get(csv_url, headers=HTTP_HEADERS, timeout=30)
+            resp.raise_for_status()
+            if "<html" in resp.text[:200].lower():
+                raise ValueError("FRED가 CSV 대신 HTML(차단/오류 페이지)을 반환했습니다.")
+            df = pd.read_csv(StringIO(resp.text))
+            date_col, val_col = df.columns[0], df.columns[1]
+            df[date_col] = pd.to_datetime(df[date_col])
+            df[val_col] = pd.to_numeric(df[val_col], errors="coerce")
+            series = df.set_index(date_col)[val_col].dropna()
+            series.name = series_id
+            return series
+        except Exception as exc:
+            last_err = exc
+            print(f"[WARN] FRED CSV 실패 ({series_id}, 시도 {attempt + 1}/3): {exc}")
+            time.sleep(2.0 * (attempt + 1))
+
+    raise RuntimeError(f"FRED 수집 최종 실패 ({series_id}): {last_err}")
 
 
 def fetch_yf_close(ticker: str, lookback_days: int = LOOKBACK_DAYS) -> pd.Series:
+    """Yahoo Finance에서 일별 종가 시계열을 수집합니다."""
     start_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
     df = yf.download(ticker, start=start_date, progress=False, auto_adjust=True)
     if df.empty:
         raise ValueError(f"Yahoo Finance에서 {ticker} 데이터를 가져오지 못했습니다.")
+
     close = df["Close"]
     if isinstance(close, pd.DataFrame):
         close = close.iloc[:, 0]
@@ -50,6 +120,7 @@ def fetch_yf_close(ticker: str, lookback_days: int = LOOKBACK_DAYS) -> pd.Series
 
 
 def safe_fetch(fetcher, *args, **kwargs) -> pd.Series:
+    """개별 소스 실패 시 전체 파이프라인 중단을 방지하는 래퍼."""
     try:
         return fetcher(*args, **kwargs)
     except Exception as exc:
@@ -57,10 +128,23 @@ def safe_fetch(fetcher, *args, **kwargs) -> pd.Series:
         return pd.Series(dtype=float)
 
 
+# =============================================================================
+# 2. [Agent 3] 파생 지표 및 변화폭 계산 유틸리티
+# =============================================================================
+
 def clean_num(val: Any, digits: int = 2) -> Optional[float]:
     if val is None or (isinstance(val, float) and (math.isnan(val) or math.isinf(val))):
         return None
     return round(float(val), digits)
+
+
+def fmt_val(val: Any, suffix: str = "", digits: int = 2, prefix: str = "", signed: bool = False) -> str:
+    """None일 때 'None%' 대신 'N/A'를 반환하는 안전한 포맷터."""
+    num = clean_num(val, digits)
+    if num is None:
+        return "N/A"
+    fmt = f"{{:{'+' if signed else ''}.{digits}f}}"
+    return f"{prefix}{fmt.format(num)}{suffix}"
 
 
 def latest_value(series: pd.Series) -> tuple[Optional[float], Optional[str]]:
@@ -70,12 +154,17 @@ def latest_value(series: pd.Series) -> tuple[Optional[float], Optional[str]]:
 
 
 def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -> Optional[float]:
+    """지정된 일수 전 대비 변화량 계산 (mode: 'pct' | 'bp' | 'diff')."""
     if series.empty or len(series) < 2:
         return None
     end_date = series.index[-1]
     target_date = end_date - timedelta(days=calendar_days)
     past = series[series.index <= target_date]
-    base_val = float(series.iloc[0]) if past.empty else float(past.iloc[-1])
+    if past.empty:
+        base_val = float(series.iloc[0])
+    else:
+        base_val = float(past.iloc[-1])
+
     curr_val = float(series.iloc[-1])
     if mode == "bp":
         return round((curr_val - base_val) * 100, 1)
@@ -87,12 +176,15 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
 
 
 def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 180) -> List[Dict[str, Any]]:
+    """여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환."""
     non_empty = {k: v for k, v in series_map.items() if not v.empty}
     if not non_empty:
         return []
+
     df = pd.DataFrame(non_empty).sort_index().ffill()
     cutoff = df.index[-1] - timedelta(days=days)
     df = df[df.index >= cutoff]
+
     records: List[Dict[str, Any]] = []
     for dt, row in df.iterrows():
         entry: Dict[str, Any] = {"date": dt.strftime("%Y-%m-%d")}
@@ -103,18 +195,26 @@ def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 180) 
 
 
 def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """8대 핵심 지표별 정량 기준표에 따라 안정/주의/경계/위험 단계와 자동 해석을 산출합니다."""
     results: Dict[str, Dict[str, Any]] = {}
 
-    us10y, ccc = m.get("us10y"), m.get("ccc_yield")
-    if (us10y is not None and us10y >= 5.0) or (ccc is not None and ccc >= 17.0):
+    # 1. 미 10년물 & 회사채
+    us10y = m.get("us10y")
+    ccc = m.get("ccc_yield")
+    if us10y is None and ccc is None:
+        st, diag = "주의", "FRED 채권 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif (us10y is not None and us10y >= 5.0) or (ccc is not None and ccc >= 17.0):
         st = "위험"
         diag = f"미 10년물({us10y:.2f}%) 또는 CCC 회사채({ccc:.2f}%)가 임계치를 넘어 밸류에이션·신용 압박이 큽니다." if (us10y and ccc) else "고금리·신용 스트레스 위험 구간입니다."
     elif (us10y is not None and us10y >= 4.5) or (ccc is not None and ccc >= 14.0):
-        st, diag = "경계", "고금리 부담과 저신용 채권 스프레드 확대를 경계해야 하는 구간입니다."
+        st = "경계"
+        diag = "고금리 부담과 저신용 채권 스프레드 확대를 경계해야 하는 구간입니다."
     elif (us10y is not None and us10y >= 4.2) or (ccc is not None and ccc >= 12.0):
-        st, diag = "주의", "금리가 중립 상단에 머물며 할인율 부담을 점검할 시점입니다."
+        st = "주의"
+        diag = "금리가 중립 상단에 머물며 할인율 부담을 점검할 시점입니다."
     else:
-        st, diag = "안정", "국채 및 회사채 금리가 안정권에 머물고 있습니다."
+        st = "안정"
+        diag = "국채 및 회사채 금리가 안정권에 머물고 있습니다."
     results["us10y"] = {
         "status": st,
         "meaning": "글로벌 자산의 할인율(중력). 금리가 높을수록 주식 밸류에이션과 기업 조달 비용을 압박합니다.",
@@ -122,15 +222,18 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
+    # 2. 10Y-3M 커브
     curve = m.get("curve_10y3m")
-    if curve is not None and curve <= -0.5:
+    if curve is None:
+        st, diag = "주의", "장단기 금리차 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif curve <= -0.5:
         st, diag = "위험", f"장단기 금리차({curve:+.2f}%p)가 깊은 역전 구간으로 경기 침체 선행 경고입니다."
-    elif curve is not None and curve < 0.0:
+    elif curve < 0.0:
         st, diag = "경계", f"장단기 금리차({curve:+.2f}%p)가 역전 상태입니다. 긴축 누적 영향을 점검하세요."
-    elif curve is not None and curve < 0.5:
+    elif curve < 0.5:
         st, diag = "주의", f"금리차({curve:+.2f}%p)가 정상화 초기 구간으로 경기 둔화 여부를 관찰해야 합니다."
     else:
-        st, diag = "안정", f"장단기 금리차({curve:+.2f}%p)가 정상 우상향 구간에 안착해 있습니다." if curve is not None else "정상 구간입니다."
+        st, diag = "안정", f"장단기 금리차({curve:+.2f}%p)가 정상 우상향 구간에 안착해 있습니다."
     results["curve"] = {
         "status": st,
         "meaning": "경기 침체 선행 지표. 역전(-)은 긴축 과잉을, 역전 후 급격한 정상화(+)는 침체 직전 경계 신호를 뜻합니다.",
@@ -138,12 +241,16 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
-    effr, effr_60d_bp = m.get("effr"), m.get("effr_60d_bp") or 0
-    if effr_60d_bp >= 15:
+    # 3. 연준 기준금리
+    effr = m.get("effr")
+    effr_60d_bp = m.get("effr_60d_bp") or 0
+    if effr is None:
+        st, diag = "주의", "연준 기준금리(FRED) 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif effr_60d_bp >= 15:
         st, diag = "위험", f"최근 실효금리가 상승({effr_60d_bp:+.0f}bp)하며 매파적 재긴축 기조가 확인됩니다."
-    elif effr is not None and effr >= 4.0:
+    elif effr >= 4.0:
         st, diag = "경계", f"실효금리({effr:.2f}%)가 고금리 영역에 머물며 긴축 부담이 이어지고 있습니다."
-    elif effr is not None and effr >= 3.0:
+    elif effr >= 3.0:
         st, diag = "주의", f"실효금리({effr:.2f}%)가 중립 상단에서 동결·조정 흐름을 보이고 있습니다."
     else:
         st, diag = "안정", "통화 정책이 완화적 또는 중립 금리 수준에서 안정되어 있습니다."
@@ -154,7 +261,9 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
-    vix, vix_ratio = m.get("vix"), m.get("vix_ratio")
+    # 4. CBOE VIX
+    vix = m.get("vix")
+    vix_ratio = m.get("vix_ratio")
     if (vix is not None and vix >= 25.0) or (vix_ratio is not None and vix_ratio >= 1.0):
         st = "위험"
         diag = f"VIX({vix:.2f}) 급등 또는 백워데이션(VIX/3M {vix_ratio:.2f} ≥ 1.0)으로 패닉성 투매 주의 구간입니다." if (vix and vix_ratio) else "단기 변동성 급등으로 패닉성 투매 주의 구간입니다."
@@ -164,7 +273,8 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     elif vix is not None and vix >= 15.0:
         st, diag = "주의", f"VIX({vix:.2f})가 평년 중립 구간에서 완만한 경계심을 반영 중입니다."
     else:
-        st, diag = "안정", f"VIX({vix:.2f})가 15 미만으로 시장 변동성과 공포 심리가 매우 안정적인 구간입니다." if vix else "시장 변동성과 공포 심리가 매우 안정적인 구간입니다."
+        st = "안정"
+        diag = f"VIX({vix:.2f})가 15 미만으로 시장 변동성과 공포 심리가 매우 안정적인 구간입니다." if vix else "시장 변동성과 공포 심리가 매우 안정적인 구간입니다."
     results["vix"] = {
         "status": st,
         "meaning": "향후 30일 주식시장 예상 변동성(공포지수). VIX/VIX3M이 1.0을 넘으면 단기 패닉 신호입니다.",
@@ -172,7 +282,9 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
-    dxy, dxy_1m = m.get("dxy"), m.get("dxy_1m_pct") or 0
+    # 5. 달러 인덱스 (DXY)
+    dxy = m.get("dxy")
+    dxy_1m = m.get("dxy_1m_pct") or 0
     if (dxy is not None and dxy >= 107.0) or dxy_1m >= 4.0:
         st, diag = "위험", f"강달러({dxy:.2f}, 1M {dxy_1m:+.1f}%)가 글로벌 유동성과 신흥국을 강하게 압박 중입니다." if dxy else "강달러 위험 구간입니다."
     elif dxy is not None and dxy >= 104.0:
@@ -188,6 +300,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
+    # 6. KOSPI
     kospi_1m = m.get("kospi_1m_pct")
     if kospi_1m is not None and kospi_1m <= -7.0:
         st, diag = "위험", f"KOSPI가 최근 1개월 {kospi_1m:+.2f}% 급락하며 추세 이탈 신호가 발생했습니다."
@@ -204,7 +317,9 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
-    gld_1m, uso_1m = m.get("gld_1m_pct") or 0, m.get("uso_1m_pct") or 0
+    # 7. 금(GLD) / 원유(USO)
+    gld_1m = m.get("gld_1m_pct") or 0
+    uso_1m = m.get("uso_1m_pct") or 0
     if gld_1m >= 5.0 and uso_1m <= -5.0:
         st, diag = "위험", f"금 급등({gld_1m:+.1f}%)과 원유 급락({uso_1m:+.1f}%)이 겹친 경기 침체·스태그 공포 신호입니다."
     elif (gld_1m <= -4.0 and uso_1m <= -4.0) or uso_1m >= 10.0:
@@ -220,8 +335,12 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "diagnosis": diag,
     }
 
-    cpi, unrate = m.get("core_cpi"), m.get("unrate")
-    if (cpi is not None and cpi >= 3.3) or (unrate is not None and unrate >= 4.8):
+    # 8. 근원 CPI / 실업률
+    cpi = m.get("core_cpi")
+    unrate = m.get("unrate")
+    if cpi is None and unrate is None:
+        st, diag = "주의", "물가·고용(FRED) 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif (cpi is not None and cpi >= 3.3) or (unrate is not None and unrate >= 4.8):
         st, diag = "위험", "물가 재상승(3.3%↑) 또는 고용 급랭(4.8%↑)으로 연준 정책 딜레마가 심화되었습니다."
     elif (cpi is not None and cpi >= 2.8) or (unrate is not None and unrate >= 4.4):
         st, diag = "경계", f"근원 CPI({cpi:.1f}%)가 목표치(2%)를 크게 상회하며 연준 완화 여력을 제약하고 있습니다." if cpi else "물가·고용 경계 구간입니다."
@@ -235,26 +354,34 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "criteria": "안정 CPI ≤2.4% · 주의 2.5~2.7% · 경계 2.8~3.2% · 위험 3.3%↑ 또는 실업률 4.8%↑",
         "diagnosis": diag,
     }
+
     return results
 
 
 def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """8개 지표 판정 결과(안정/주의/경계/위험)를 종합해 한 줄 상태와 리스크 점수를 산출합니다."""
     weight_map = {"안정": 15, "주의": 45, "경계": 72, "위험": 95}
     counts = {"안정": 0, "주의": 0, "경계": 0, "위험": 0}
     total_score = 0
+
     for ev in card_evals.values():
         st = ev["status"]
         counts[st] = counts.get(st, 0) + 1
         total_score += weight_map.get(st, 50)
+
     risk_score = round(total_score / max(1, len(card_evals)))
+
+    # 4대 축 요약 (8대 지표를 4개 축으로 매핑)
     rank = {"안정": 0, "주의": 1, "경계": 2, "위험": 3}
     worst = lambda keys: max((card_evals[k]["status"] for k in keys if k in card_evals), key=lambda s: rank.get(s, 0), default="주의")
+
     pillars = [
         {"id": "rates", "label": "금리·정책", "status": worst(["us10y", "fed_rate"])},
         {"id": "cycle", "label": "경기·커브", "status": worst(["curve", "macro"])},
         {"id": "volatility", "label": "변동성·증시", "status": worst(["vix", "kospi"])},
         {"id": "liquidity", "label": "달러·원자재", "status": worst(["dxy", "commodities"])},
     ]
+
     if risk_score >= 75 or counts["위험"] >= 3:
         title = "위험 방어 구간 — 리스크 자산 축소 및 현금 비중 확대"
     elif risk_score >= 55 or (counts["경계"] + counts["위험"]) >= 4:
@@ -263,55 +390,90 @@ def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any
         title = "주의 관찰 구간 — 핵심 지표 방향성 확인 후 대응"
     else:
         title = "안정 확장 구간 — 우량 자산 중심 추세 추종 유효"
+
     summary = (
         f"8대 지표 판정: 위험 {counts['위험']} · 경계 {counts['경계']} · 주의 {counts['주의']} · 안정 {counts['안정']} "
         f"(종합 리스크 {risk_score}/100점). 상단 카드를 탭해 지표별 핵심 의미와 기준을 확인하세요."
     )
-    return {"title": title, "summary": summary, "risk_score": risk_score, "counts": counts, "pillars": pillars}
+
+    return {
+        "title": title,
+        "summary": summary,
+        "risk_score": risk_score,
+        "counts": counts,
+        "pillars": pillars,
+    }
 
 
-def enhance_with_gemini(regime: Dict[str, Any], cards: List[Dict[str, Any]]) -> tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
+def enhance_with_gemini(
+    regime: Dict[str, Any], cards: List[Dict[str, Any]]
+) -> tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
+    """
+    [선택 기능] GEMINI_API_KEY 환경 변수가 설정된 경우,
+    8대 지표의 최신 수치와 판정 상태를 Gemini API에 전달해
+    맥락 기반의 종합 결론 및 지표별 최신 해석 문구를 생성합니다.
+    키가 없거나 호출이 실패하면 기존 룰 기반 문구를 그대로 유지합니다.
+    """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print("[INFO] GEMINI_API_KEY 미설정 — 기본 룰 기반 해석을 사용합니다.")
         return regime, cards, False
+
     model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
     endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+
     snapshot = [
         {
-            "id": c["id"], "title": c["title"], "value": c["display_value"],
-            "sub": c["sub_text"], "status": c.get("status", "주의"),
-            "metrics": [{"label": sm["label"], "value": sm["value"], "change": sm.get("change_1m", "")} for sm in c.get("summary_metrics", [])],
+            "id": c["id"],
+            "title": c["title"],
+            "value": c["display_value"],
+            "sub": c["sub_text"],
+            "status": c.get("status", "주의"),
+            "metrics": [
+                {"label": sm["label"], "value": sm["value"], "change": sm.get("change_1m", "")}
+                for sm in c.get("summary_metrics", [])
+            ],
         }
         for c in cards
     ]
+
     prompt = (
         "당신은 월스트리트 매크로 전략가입니다. 아래 오늘의 8대 매크로 지표 최신 데이터를 분석해 "
         "한국어로 간결하고 통찰력 있는 해석을 JSON으로 작성하세요.\n"
-        "- regime_title: 현재 시장 국면 한 줄 요약 (32자 이내)\n"
+        "- regime_title: 현재 시장 국면 한 줄 요약 (32자 이내, 예: '고금리·강달러 압박 속 선별 대응 구간')\n"
         "- regime_summary: 8개 지표의 상호작용을 반영한 종합 결론 및 대응 팁 (110자 이내 1~2문장)\n"
         "- diagnoses: 각 카드 id를 키로 하는 1문장 현재 해석 (각 65자 이내, 실제 수치 언급)\n\n"
         f"[현재 종합 리스크 점수]: {regime.get('risk_score')}/100\n"
         f"[8대 지표 스냅샷]: {json.dumps(snapshot, ensure_ascii=False)}"
     )
+
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
-        "generationConfig": {"temperature": 0.3, "responseMimeType": "application/json"},
+        "generationConfig": {
+            "temperature": 0.3,
+            "responseMimeType": "application/json",
+        },
     }
+
     try:
         resp = requests.post(endpoint, json=body, timeout=30)
         resp.raise_for_status()
-        parsed = json.loads(resp.json()["candidates"][0]["content"]["parts"][0]["text"])
+        res_json = resp.json()
+        raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
+        parsed = json.loads(raw_text)
+
         if isinstance(parsed.get("regime_title"), str) and parsed["regime_title"].strip():
             regime["title"] = parsed["regime_title"].strip()
         if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
             regime["summary"] = parsed["regime_summary"].strip()
+
         diag_map = parsed.get("diagnoses", {})
         if isinstance(diag_map, dict):
             for card in cards:
                 ai_diag = diag_map.get(card["id"])
                 if isinstance(ai_diag, str) and ai_diag.strip():
                     card["diagnosis"] = ai_diag.strip()
+
         print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
         return regime, cards, True
     except Exception as exc:
@@ -319,7 +481,14 @@ def enhance_with_gemini(regime: Dict[str, Any], cards: List[Dict[str, Any]]) -> 
         return regime, cards, False
 
 
+# =============================================================================
+# 3. 메인 파이프라인 실행 및 JSON 스키마 생성
+# =============================================================================
+
 def run_pipeline() -> Dict[str, Any]:
+    print("[INFO] 외부 데이터 수집 시작...")
+
+    # FRED 시계열
     dgs10 = safe_fetch(fetch_fred_series, "DGS10")
     t10y3m = safe_fetch(fetch_fred_series, "T10Y3M")
     t10y2y = safe_fetch(fetch_fred_series, "T10Y2Y")
@@ -331,6 +500,7 @@ def run_pipeline() -> Dict[str, Any]:
     core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=600)
     unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=600)
 
+    # Yahoo Finance 시계열
     vix = safe_fetch(fetch_yf_close, "^VIX")
     vix3m = safe_fetch(fetch_yf_close, "^VIX3M")
     dxy = safe_fetch(fetch_yf_close, "DX-Y.NYB")
@@ -339,9 +509,24 @@ def run_pipeline() -> Dict[str, Any]:
     gld = safe_fetch(fetch_yf_close, "GLD")
     uso = safe_fetch(fetch_yf_close, "USO")
 
+    # [폴백] FRED 미 10년물·10Y-3M 수집 실패 시 Yahoo Finance(^TNX, ^IRX)로 자동 대체
+    if dgs10.empty:
+        print("[INFO] FRED DGS10 비어있음 → Yahoo Finance ^TNX로 대체 수집")
+        dgs10 = safe_fetch(fetch_yf_close, "^TNX")
+    if t10y3m.empty and not dgs10.empty:
+        irx = safe_fetch(fetch_yf_close, "^IRX")
+        if not irx.empty:
+            print("[INFO] FRED T10Y3M 비어있음 → Yahoo Finance (^TNX - ^IRX)로 대체 계산")
+            df_c = pd.DataFrame({"y10": dgs10, "m3": irx}).sort_index().ffill().dropna()
+            t10y3m = (df_c["y10"] - df_c["m3"]).rename("T10Y3M")
+
+    # Core CPI YoY (%) 계산
     core_cpi_yoy = (core_cpi_idx.pct_change(12) * 100).dropna() if len(core_cpi_idx) > 12 else pd.Series(dtype=float)
+
+    # VIX / VIX3M 기간구조 비율
     vix_ratio_series = (vix / vix3m).dropna() if (not vix.empty and not vix3m.empty) else pd.Series(dtype=float)
 
+    # 최신값 추출
     v_us10y, d_us10y = latest_value(dgs10)
     v_curve, d_curve = latest_value(t10y3m)
     v_fed_u, _ = latest_value(fed_upper)
@@ -357,6 +542,7 @@ def run_pipeline() -> Dict[str, Any]:
     v_bb, _ = latest_value(bb_yield)
     v_ccc, _ = latest_value(ccc_yield)
 
+    # 변화폭 계산
     us10y_60d_bp = change_over_days(dgs10, 60, "bp")
     us10y_1m_bp = change_over_days(dgs10, 30, "bp")
     effr_60d_bp = change_over_days(effr, 60, "bp")
@@ -368,26 +554,40 @@ def run_pipeline() -> Dict[str, Any]:
     uso_1m_pct = change_over_days(uso, 30, "pct")
 
     eval_inputs = {
-        "us10y": v_us10y, "ccc_yield": v_ccc, "curve_10y3m": v_curve,
-        "effr": v_effr, "effr_60d_bp": effr_60d_bp, "vix": v_vix,
-        "vix_ratio": v_vix_ratio, "dxy": v_dxy, "dxy_1m_pct": dxy_1m_pct,
-        "kospi_1m_pct": kospi_1m_pct, "gld_1m_pct": gld_1m_pct,
-        "uso_1m_pct": uso_1m_pct, "core_cpi": v_cpi, "unrate": v_unrate,
+        "us10y": v_us10y,
+        "ccc_yield": v_ccc,
+        "curve_10y3m": v_curve,
+        "effr": v_effr,
+        "effr_60d_bp": effr_60d_bp,
+        "vix": v_vix,
+        "vix_ratio": v_vix_ratio,
+        "dxy": v_dxy,
+        "dxy_1m_pct": dxy_1m_pct,
+        "kospi_1m_pct": kospi_1m_pct,
+        "gld_1m_pct": gld_1m_pct,
+        "uso_1m_pct": uso_1m_pct,
+        "core_cpi": v_cpi,
+        "unrate": v_unrate,
     }
     card_evals = evaluate_card_statuses(eval_inputs)
 
+    # 상단 8개 지표 카드 구성
     cards = [
         {
-            "id": "us10y", "title": "미 10년물", "sidebar_desc": "금리와 신용 부담이 커졌나?",
+            "id": "us10y",
+            "title": "미 10년물",
+            "sidebar_desc": "금리와 신용 부담이 커졌나?",
             "display_value": f"{clean_num(v_us10y, 2)}%" if v_us10y is not None else "N/A",
             "sub_text": f"60D {us10y_60d_bp:+.0f}bp" if us10y_60d_bp is not None else "-",
-            "updated_at": d_us10y, "chart_title": "미국 국채·회사채 비교",
+            "updated_at": d_us10y,
+            "chart_title": "미국 국채·회사채 비교",
             "chart_subtitle": "미국 국채 10년물과 미국 회사채의 등급별 실효수익률을 비교합니다.",
-            "unit": "%", "change_unit": "bp",
+            "unit": "%",
+            "change_unit": "bp",
             "summary_metrics": [
-                {"label": "미국 국채 10년물", "value": f"{clean_num(v_us10y, 2)}%", "change_1m": f"{us10y_1m_bp:+.1f}bp" if us10y_1m_bp is not None else "-", "color": "#059669"},
-                {"label": "CCC 이하 회사채", "value": f"{clean_num(v_ccc, 2)}%", "change_1m": f"{ccc_1m_bp:+.1f}bp" if ccc_1m_bp is not None else "-", "color": "#991b1b"},
-                {"label": "BB 회사채", "value": f"{clean_num(v_bb, 2)}%", "change_1m": f"{bb_1m_bp:+.1f}bp" if bb_1m_bp is not None else "-", "color": "#1d4ed8"},
+                {"label": "미국 국채 10년물", "value": fmt_val(v_us10y, "%"), "change_1m": f"{us10y_1m_bp:+.1f}bp" if us10y_1m_bp is not None else "-", "color": "#059669"},
+                {"label": "CCC 이하 회사채", "value": fmt_val(v_ccc, "%"), "change_1m": f"{ccc_1m_bp:+.1f}bp" if ccc_1m_bp is not None else "-", "color": "#991b1b"},
+                {"label": "BB 회사채", "value": fmt_val(v_bb, "%"), "change_1m": f"{bb_1m_bp:+.1f}bp" if bb_1m_bp is not None else "-", "color": "#1d4ed8"},
             ],
             "series_meta": [
                 {"key": "us10y", "name": "미국 국채 10년물", "color": "#059669"},
@@ -397,12 +597,16 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=180),
         },
         {
-            "id": "curve", "title": "10Y-3M 커브", "sidebar_desc": "경기 둔화 신호가 있나?",
-            "display_value": f"{v_curve:+.2f}%p" if v_curve is not None else "N/A",
-            "sub_text": "정상화" if (v_curve or 0) >= 0 else "역전 경고",
-            "updated_at": d_curve, "chart_title": "장단기 금리차 (경기 둔화 신호)",
+            "id": "curve",
+            "title": "10Y-3M 커브",
+            "sidebar_desc": "경기 둔화 신호가 있나?",
+            "display_value": fmt_val(v_curve, "%p", signed=True),
+            "sub_text": ("정상화" if v_curve >= 0 else "역전 경고") if v_curve is not None else "수집 지연",
+            "updated_at": d_curve,
+            "chart_title": "장단기 금리차 (경기 둔화 신호)",
             "chart_subtitle": "10Y-3M 및 10Y-2Y 스프레드 추이와 0% 기준선을 점검합니다.",
-            "unit": "%p", "change_unit": "bp",
+            "unit": "%p",
+            "change_unit": "bp",
             "summary_metrics": [
                 {"label": "10Y-3M 스프레드", "value": f"{v_curve:+.2f}%p" if v_curve is not None else "N/A", "change_1m": f"{change_over_days(t10y3m, 30, 'bp'):+.0f}bp" if not t10y3m.empty else "-", "color": "#2563eb"},
             ],
@@ -413,14 +617,18 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=365),
         },
         {
-            "id": "fed_rate", "title": "연준 기준금리", "sidebar_desc": "통화 정책 긴축 강도는?",
-            "display_value": f"{clean_num(v_fed_l, 2)}~{clean_num(v_fed_u, 2)}%" if v_fed_u is not None else "N/A",
-            "sub_text": f"실효 {clean_num(v_effr, 2)}% · {d_effr[5:] if d_effr else '-'}",
-            "updated_at": d_effr, "chart_title": "연준 기준금리 및 실효금리(EFFR)",
+            "id": "fed_rate",
+            "title": "연준 기준금리",
+            "sidebar_desc": "통화 정책 긴축 강도는?",
+            "display_value": f"{clean_num(v_fed_l, 2):.2f}~{clean_num(v_fed_u, 2):.2f}%" if (v_fed_u is not None and v_fed_l is not None) else "N/A",
+            "sub_text": f"실효 {fmt_val(v_effr, '%')} · {d_effr[5:] if d_effr else '-'}",
+            "updated_at": d_effr,
+            "chart_title": "연준 기준금리 및 실효금리(EFFR)",
             "chart_subtitle": "연준 목표 금리 상·하단과 실제 시장 실효금리 추이를 비교합니다.",
-            "unit": "%", "change_unit": "bp",
+            "unit": "%",
+            "change_unit": "bp",
             "summary_metrics": [
-                {"label": "실효 연방기금금리", "value": f"{clean_num(v_effr, 2)}%", "change_1m": "유지", "color": "#0284c7"},
+                {"label": "실효 연방기금금리", "value": fmt_val(v_effr, "%"), "change_1m": "유지" if v_effr is not None else "-", "color": "#0284c7"},
             ],
             "series_meta": [
                 {"key": "upper", "name": "기준금리 상단", "color": "#94a3b8"},
@@ -430,15 +638,19 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=365),
         },
         {
-            "id": "vix", "title": "CBOE VIX", "sidebar_desc": "주가가 얼마나 흔들릴까?",
+            "id": "vix",
+            "title": "CBOE VIX",
+            "sidebar_desc": "주가가 얼마나 흔들릴까?",
             "display_value": f"{clean_num(v_vix, 2)}" if v_vix is not None else "N/A",
             "sub_text": f"VIX/3M {clean_num(v_vix_ratio, 2)}" if v_vix_ratio is not None else "-",
-            "updated_at": d_vix, "chart_title": "시장 변동성 (VIX & 기간구조)",
+            "updated_at": d_vix,
+            "chart_title": "시장 변동성 (VIX & 기간구조)",
             "chart_subtitle": "단기 공포지수(VIX)와 중기 변동성(VIX3M)을 함께 추적합니다.",
-            "unit": "pt", "change_unit": "%",
+            "unit": "pt",
+            "change_unit": "%",
             "summary_metrics": [
-                {"label": "CBOE VIX", "value": f"{clean_num(v_vix, 2)}", "change_1m": f"{change_over_days(vix, 30, 'pct'):+.1f}%" if not vix.empty else "-", "color": "#dc2626"},
-                {"label": "VIX / VIX3M 비율", "value": f"{clean_num(v_vix_ratio, 2)}", "change_1m": "1.0↑ 백워데이션 주의", "color": "#d97706"},
+                {"label": "근원 CPI (YoY)", "value": fmt_val(v_cpi, "%", digits=1), "change_1m": "월간 발표" if v_cpi is not None else "-", "color": "#e11d48"},
+                {"label": "실업률", "value": fmt_val(v_unrate, "%", digits=1), "change_1m": "월간 발표" if v_unrate is not None else "-", "color": "#0284c7"},
             ],
             "series_meta": [
                 {"key": "vix", "name": "VIX (1개월)", "color": "#dc2626"},
@@ -447,25 +659,35 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=180),
         },
         {
-            "id": "dxy", "title": "달러 (DXY)", "sidebar_desc": "강달러 압력이 커졌나?",
+            "id": "dxy",
+            "title": "달러 (DXY)",
+            "sidebar_desc": "강달러 압력이 커졌나?",
             "display_value": f"{clean_num(v_dxy, 2)}" if v_dxy is not None else "N/A",
             "sub_text": f"1M {dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-",
-            "updated_at": d_dxy, "chart_title": "미국 달러 인덱스 (DXY)",
+            "updated_at": d_dxy,
+            "chart_title": "미국 달러 인덱스 (DXY)",
             "chart_subtitle": "글로벌 유동성과 신흥국 자금 흐름에 영향을 주는 달러 강도를 확인합니다.",
-            "unit": "pt", "change_unit": "%",
+            "unit": "pt",
+            "change_unit": "%",
             "summary_metrics": [
                 {"label": "달러 인덱스", "value": f"{clean_num(v_dxy, 2)}", "change_1m": f"{dxy_1m_pct:+.1f}%" if dxy_1m_pct is not None else "-", "color": "#0f766e"},
             ],
-            "series_meta": [{"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"}],
+            "series_meta": [
+                {"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"},
+            ],
             "timeseries": build_aligned_timeseries({"dxy": dxy}, days=180),
         },
         {
-            "id": "kospi", "title": "KOSPI", "sidebar_desc": "국내 증시 상대 강도는?",
+            "id": "kospi",
+            "title": "KOSPI",
+            "sidebar_desc": "국내 증시 상대 강도는?",
             "display_value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A",
             "sub_text": f"1M {kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-",
-            "updated_at": d_kospi, "chart_title": "KOSPI vs S&P 500 상대 추이",
+            "updated_at": d_kospi,
+            "chart_title": "KOSPI vs S&P 500 상대 추이",
             "chart_subtitle": "국내 증시(KOSPI)와 미국 대표 지수(S&P 500)의 흐름을 비교합니다.",
-            "unit": "pt", "change_unit": "%",
+            "unit": "pt",
+            "change_unit": "%",
             "summary_metrics": [
                 {"label": "KOSPI", "value": f"{v_kospi:,.1f}" if v_kospi is not None else "N/A", "change_1m": f"{kospi_1m_pct:+.2f}%" if kospi_1m_pct is not None else "-", "color": "#2563eb"},
             ],
@@ -476,12 +698,16 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=180),
         },
         {
-            "id": "commodities", "title": "금(GLD) / 원유", "sidebar_desc": "안전자산 vs 인플레 자산",
+            "id": "commodities",
+            "title": "금(GLD) / 원유",
+            "sidebar_desc": "안전자산 vs 인플레 자산",
             "display_value": f"${clean_num(v_gld, 1)}" if v_gld is not None else "N/A",
             "sub_text": f"GLD {gld_1m_pct:+.1f}% · USO {uso_1m_pct:+.1f}%" if (gld_1m_pct is not None and uso_1m_pct is not None) else "-",
-            "updated_at": d_gld, "chart_title": "원자재 비교 (금 GLD vs 원유 USO)",
+            "updated_at": d_gld,
+            "chart_title": "원자재 비교 (금 GLD vs 원유 USO)",
             "chart_subtitle": "안전자산(금)과 인플레이션·경기 민감 자산(원유)의 상대 강도를 비교합니다.",
-            "unit": "$", "change_unit": "%",
+            "unit": "$",
+            "change_unit": "%",
             "summary_metrics": [
                 {"label": "금 (GLD)", "value": f"${clean_num(v_gld, 1)}", "change_1m": f"{gld_1m_pct:+.1f}%" if gld_1m_pct is not None else "-", "color": "#ca8a04"},
                 {"label": "원유 (USO)", "value": f"${clean_num(latest_value(uso)[0], 1)}", "change_1m": f"{uso_1m_pct:+.1f}%" if uso_1m_pct is not None else "-", "color": "#334155"},
@@ -493,12 +719,16 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=180),
         },
         {
-            "id": "macro", "title": "근원 CPI / 실업률", "sidebar_desc": "물가와 고용은 안정적인가?",
+            "id": "macro",
+            "title": "근원 CPI / 실업률",
+            "sidebar_desc": "물가와 고용은 안정적인가?",
             "display_value": f"{clean_num(v_cpi, 1)}% / {clean_num(v_unrate, 1)}%" if (v_cpi is not None and v_unrate is not None) else "N/A",
             "sub_text": f"기준월 {d_cpi[:7] if d_cpi else '-'}",
-            "updated_at": d_cpi, "chart_title": "미국 물가(Core CPI YoY) 및 실업률",
+            "updated_at": d_cpi,
+            "chart_title": "미국 물가(Core CPI YoY) 및 실업률",
             "chart_subtitle": "연준의 양대 책무인 물가 안정과 고용 시장 추이를 월간 데이터로 확인합니다.",
-            "unit": "%", "change_unit": "bp",
+            "unit": "%",
+            "change_unit": "bp",
             "summary_metrics": [
                 {"label": "근원 CPI (YoY)", "value": f"{clean_num(v_cpi, 1)}%", "change_1m": "월간 발표", "color": "#e11d48"},
                 {"label": "실업률", "value": f"{clean_num(v_unrate, 1)}%", "change_1m": "월간 발표", "color": "#0284c7"},
@@ -511,6 +741,7 @@ def run_pipeline() -> Dict[str, Any]:
         },
     ]
 
+    # 각 카드에 정량 판정(status), 핵심 의미(meaning), 판정 기준(criteria), 해석(diagnosis) 주입
     for card in cards:
         ev = card_evals.get(card["id"], {})
         card["status"] = ev.get("status", "주의")
@@ -521,15 +752,17 @@ def run_pipeline() -> Dict[str, Any]:
     regime = evaluate_regime(eval_inputs, card_evals)
     regime, cards, ai_used = enhance_with_gemini(regime, cards)
 
-    return {
+    payload = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "ai_enhanced": ai_used,
         "regime": regime,
         "cards": cards,
     }
+    return payload
 
 
 def validate_and_save(payload: Dict[str, Any], path: Path = OUTPUT_PATH) -> None:
+    """[Agent 5] 출력 JSON 무결성 검증 및 저장."""
     assert len(payload["cards"]) == 8, "상단 카드는 반드시 8개여야 합니다."
     serialized = json.dumps(payload, ensure_ascii=False, indent=2, allow_nan=False)
     path.parent.mkdir(parents=True, exist_ok=True)
