@@ -28,6 +28,8 @@ jobs:
           pip install pandas numpy yfinance requests
 
       - name: Run Macro ETL Pipeline
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python scripts/update_dashboard.py
 
       - name: Commit & Push updated dashboard_data.json
