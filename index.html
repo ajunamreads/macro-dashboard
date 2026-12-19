@@ -691,8 +691,12 @@
       const formatChangeText = (raw) => {
         if (!raw || raw === '-') return '-';
         const s = String(raw).trim();
-        // '+25.0bp', '-11.0bp', '+2.5%'처럼 기준 기간 없이 숫자만 온 경우 자동으로 '1개월 대비' 부착
-        if (/^[+-]?\d/.test(s)) return `1개월 대비 ${s}`;
+        // 이미 '대비' 등 기간 기준 문구가 포함되어 있으면 중복 부착 방지
+        if (/대비|개월|일|기준|유지|상회|하회|안정|주의|월간/.test(s)) {
+          return s.replace(/^1M\s+/, '1개월 대비 ');
+        }
+        // '+25.0bp', '-11.0bp', '+2.5%'처럼 순수 숫자+단위만 온 경우에만 '1개월 대비' 부착
+        if (/^[+-]?\d+(?:\.\d+)?\s*(?:bp|%p?|pt)?$/i.test(s)) return `1개월 대비 ${s}`;
         return s.replace(/^1M\s+/, '1개월 대비 ');
       };
 
