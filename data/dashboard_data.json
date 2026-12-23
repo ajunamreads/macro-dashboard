@@ -1,5 +1,5 @@
 {
-  "generated_at": "2026-12-22 22:44 UTC",
+  "generated_at": "2026-12-23 08:19 UTC",
   "ai_enhanced": false,
   "regime": {
     "title": "혼합 경계 구간 — 선별 대응 및 변동성 관리",
@@ -9658,9 +9658,9 @@
       "id": "vix",
       "title": "CBOE VIX",
       "sidebar_desc": "주가가 얼마나 흔들릴까?",
-      "display_value": "17.35",
-      "sub_text": "VIX/3M 0.86",
-      "updated_at": "2026-12-22",
+      "display_value": "17.00",
+      "sub_text": "VIX/3M 0.85",
+      "updated_at": "2026-12-21",
       "chart_title": "시장 변동성 (VIX & 기간구조)",
       "chart_subtitle": "단기 공포지수(VIX)와 중기 변동성(VIX3M)을 함께 추적합니다.",
       "unit": "pt",
@@ -9668,13 +9668,13 @@
       "summary_metrics": [
         {
           "label": "CBOE VIX",
-          "value": "17.35",
-          "change_1m": "1개월 대비 -51.7%",
+          "value": "17.00",
+          "change_1m": "1개월 대비 -52.6%",
           "color": "#dc2626"
         },
         {
           "label": "VIX / VIX3M 비율",
-          "value": "0.86",
+          "value": "0.85",
           "change_1m": "1.0↑ 단기 패닉 주의",
           "color": "#d97706"
         }
@@ -12271,25 +12271,20 @@
           "date": "2026-12-21",
           "vix": 17.0,
           "vix3m": 19.89
-        },
-        {
-          "date": "2026-12-22",
-          "vix": 17.35,
-          "vix3m": 20.13
         }
       ],
       "status": "주의",
       "meaning": "향후 30일 주식시장 예상 변동성(공포지수). VIX/VIX3M이 1.0을 넘으면 단기 패닉 신호입니다.",
       "criteria": "안정 15 미만 · 주의 15~20 · 경계 20~25 · 위험 25↑ 또는 VIX/3M ≥ 1.0",
-      "diagnosis": "VIX(17.35)가 평년 중립 구간에서 완만한 경계심을 반영 중입니다."
+      "diagnosis": "VIX(17.00)가 평년 중립 구간에서 완만한 경계심을 반영 중입니다."
     },
     {
       "id": "dxy",
       "title": "달러 (DXY)",
       "sidebar_desc": "강달러 압력이 커졌나?",
-      "display_value": "106.13",
-      "sub_text": "1개월 대비 +2.2%",
-      "updated_at": "2026-12-22",
+      "display_value": "106.35",
+      "sub_text": "1개월 대비 +1.9%",
+      "updated_at": "2026-12-23",
       "chart_title": "미국 달러 인덱스 (DXY)",
       "chart_subtitle": "글로벌 유동성과 신흥국 자금 흐름에 영향을 주는 달러 강도를 확인합니다.",
       "unit": "pt",
@@ -12297,8 +12292,8 @@
       "summary_metrics": [
         {
           "label": "달러 인덱스",
-          "value": "106.13",
-          "change_1m": "1개월 대비 +2.2%",
+          "value": "106.35",
+          "change_1m": "1개월 대비 +1.9%",
           "color": "#0f766e"
         }
       ],
@@ -14363,22 +14358,22 @@
           "dxy": 106.16
         },
         {
-          "date": "2026-12-22",
-          "dxy": 106.132
+          "date": "2026-12-23",
+          "dxy": 106.349
         }
       ],
       "status": "경계",
       "meaning": "글로벌 자금의 안전자산 쏠림과 신흥국 유동성 압박 강도를 보여줍니다.",
       "criteria": "안정 100 미만 · 주의 100~104 · 경계 104~107 · 위험 107↑(1M +4%↑)",
-      "diagnosis": "DXY(106.13)가 104선을 상회하며 위험자산에 하방 압력으로 작용합니다."
+      "diagnosis": "DXY(106.35)가 104선을 상회하며 위험자산에 하방 압력으로 작용합니다."
     },
     {
       "id": "kospi",
       "title": "KOSPI",
       "sidebar_desc": "국내 증시 상대 강도는?",
-      "display_value": "5,290.3",
-      "sub_text": "1개월 대비 +8.63%",
-      "updated_at": "2026-12-21",
+      "display_value": "5,223.4",
+      "sub_text": "1개월 대비 +10.94%",
+      "updated_at": "2026-12-23",
       "chart_title": "KOSPI vs S&P 500 상대 추이",
       "chart_subtitle": "국내 증시(KOSPI)와 미국 대표 지수(S&P 500)의 흐름을 비교합니다.",
       "unit": "pt",
@@ -14386,8 +14381,8 @@
       "summary_metrics": [
         {
           "label": "KOSPI",
-          "value": "5,290.3",
-          "change_1m": "1개월 대비 +8.63%",
+          "value": "5,223.4",
+          "change_1m": "1개월 대비 +10.94%",
           "color": "#2563eb"
         }
       ],
@@ -17000,23 +16995,23 @@
           "sp500": 7349.16
         },
         {
-          "date": "2026-12-22",
-          "kospi": 5290.34,
-          "sp500": 7318.07
+          "date": "2026-12-23",
+          "kospi": 5223.44,
+          "sp500": 7349.16
         }
       ],
       "status": "경계",
       "meaning": "글로벌 제조업·수출 경기 및 신흥국 위험자산 선호도를 반영하는 민감한 풍향계입니다.",
       "criteria": "안정 추세 상승 · 주의 횡보(±3%) · 경계 변동성 확대 · 위험 추세 이탈(-7%↓)",
-      "diagnosis": "KOSPI 1개월 변동폭(+8.63%)이 확대되어 변동성 관리가 필요합니다."
+      "diagnosis": "KOSPI 1개월 변동폭(+10.94%)이 확대되어 변동성 관리가 필요합니다."
     },
     {
       "id": "commodities",
       "title": "금(GLD) / 원유",
       "sidebar_desc": "안전자산 vs 인플레 자산",
-      "display_value": "$329.7",
-      "sub_text": "1M 금 +2.1% · 원유 +2.1%",
-      "updated_at": "2026-12-22",
+      "display_value": "$331.3",
+      "sub_text": "1M 금 +2.6% · 원유 -1.2%",
+      "updated_at": "2026-12-21",
       "chart_title": "원자재 비교 (금 GLD vs 원유 USO)",
       "chart_subtitle": "안전자산(금)과 인플레이션·경기 민감 자산(원유)의 상대 강도를 비교합니다.",
       "unit": "$",
@@ -17024,14 +17019,14 @@
       "summary_metrics": [
         {
           "label": "금 (GLD)",
-          "value": "$329.7",
-          "change_1m": "1개월 대비 +2.1%",
+          "value": "$331.3",
+          "change_1m": "1개월 대비 +2.6%",
           "color": "#ca8a04"
         },
         {
           "label": "원유 (USO)",
-          "value": "$142.6",
-          "change_1m": "1개월 대비 +2.1%",
+          "value": "$137.9",
+          "change_1m": "1개월 대비 -1.2%",
           "color": "#334155"
         }
       ],
@@ -19612,11 +19607,6 @@
           "date": "2026-12-21",
           "gld": 331.29,
           "uso": 137.94
-        },
-        {
-          "date": "2026-12-22",
-          "gld": 329.68,
-          "uso": 142.59
         }
       ],
       "status": "안정",
