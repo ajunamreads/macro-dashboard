@@ -25,7 +25,7 @@ import requests
 import yfinance as yf
 
 OUTPUT_PATH = Path("data/dashboard_data.json")
-LOOKBACK_DAYS = 3750  # 최대 10년(10Y) 차트 지원 (2020년 NBER 리세션 구간 포함)
+LOOKBACK_DAYS = 7400  # 최대 20년(20Y) 차트 지원 (2008 금융위기 + 2020 코로나 리세션 포함)
 
 
 # =============================================================================
@@ -51,7 +51,6 @@ def fetch_fred_series(series_id: str, lookback_days: int = LOOKBACK_DAYS) -> pd.
     start_date = (datetime.now(timezone.utc) - timedelta(days=lookback_days)).strftime("%Y-%m-%d")
     api_key = os.getenv("FRED_API_KEY", "").strip()
 
-    # 1순위: 공식 FRED API (무료 키 보유 시)
     if api_key:
         api_url = (
             "https://api.stlouisfed.org/fred/series/observations"
@@ -79,7 +78,6 @@ def fetch_fred_series(series_id: str, lookback_days: int = LOOKBACK_DAYS) -> pd.
                 print(f"[WARN] FRED API 실패 ({series_id}, 시도 {attempt + 1}/3): {exc}")
                 time.sleep(1.5 * (attempt + 1))
 
-    # 2순위: 공개 CSV 엔드포인트 (브라우저 헤더 + 3회 재시도)
     csv_url = f"https://fred.stlouisfed.org/graph/fredgraph.csv?id={series_id}&cosd={start_date}"
     last_err: Optional[Exception] = None
     for attempt in range(3):
@@ -168,15 +166,16 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
     if mode == "diff":
         return round(curr_val - base_val, 2)
     if base_val == 0:
-def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 3660) -> List[Dict[str, Any]]:
+        return None
+    return round(((curr_val - base_val) / base_val) * 100, 2)
+
+
+def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 7320) -> List[Dict[str, Any]]:
     """
     여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환.
-    - 최근 1년(365일): 일간(Daily) 데이터 100% 유지
-    - 1년 이전~최대 10년: 주간(Weekly) 마지막 영업일로 스마트 다운샘플링 (JSON 용량·렌더링 최적화)
-    """
-    여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환.
-    - 최근 1년(365일): 일간(Daily) 데이터 100% 유지
-    - 1년 이전~최대 6년: 주간(Weekly) 마지막 영업일로 스마트 다운샘플링 (JSON 용량·렌더링 최적화)
+    - 최근 1년(0~365일): 일간(Daily) 데이터 100% 유지
+    - 1~5년 전(366~1825일): 주간(Weekly) 마지막 영업일로 압축
+    - 5~20년 전(1826~7320일): 월간(Monthly) 마지막 영업일로 압축 (JSON 용량·속도 최적화)
     """
     non_empty = {k: v for k, v in series_map.items() if not v.empty}
     if not non_empty:
@@ -187,17 +186,26 @@ def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 3660)
     cutoff = last_dt - timedelta(days=days)
     df = df[df.index >= cutoff]
 
-    recent_cutoff = last_dt - timedelta(days=365)
-    df_older = df[df.index < recent_cutoff]
-    df_recent = df[df.index >= recent_cutoff]
+    cutoff_1y = last_dt - timedelta(days=365)
+    cutoff_5y = last_dt - timedelta(days=1825)
 
-    if not df_older.empty:
-        # 주 단위 마지막 유효 영업일만 추출하여 장기(2Y~6Y) 차트 최적화
-        df_older = df_older.groupby(df_older.index.to_period("W")).tail(1)
-        df_combined = pd.concat([df_older, df_recent]).sort_index()
+    df_monthly = df[df.index < cutoff_5y]
+    df_weekly = df[(df.index >= cutoff_5y) & (df.index < cutoff_1y)]
+    df_recent = df[df.index >= cutoff_1y]
+
+    parts = []
+    if not df_monthly.empty:
+        parts.append(df_monthly.groupby(df_monthly.index.to_period("M")).tail(1))
+    if not df_weekly.empty:
+        parts.append(df_weekly.groupby(df_weekly.index.to_period("W")).tail(1))
+    if not df_recent.empty:
+        parts.append(df_recent)
+
+    if parts:
+        df_combined = pd.concat(parts).sort_index()
         df_combined = df_combined[~df_combined.index.duplicated(keep="last")]
     else:
-        df_combined = df_recent
+        df_combined = df
 
     records: List[Dict[str, Any]] = []
     for dt, row in df_combined.iterrows():
@@ -212,7 +220,6 @@ def extract_recession_periods(usrec: pd.Series) -> List[Dict[str, str]]:
     """
     FRED 공식 NBER 리세션 지수(USREC: 1=침체, 0=확장)를
     차트 배경 하이라이트용 {start, end, label} 구간 배열로 변환합니다.
-    향후 NBER가 사후적으로 새 리세션을 확정 발표하면 자동으로 반영됩니다.
     """
     fallback = [
         {"start": "2001-03-01", "end": "2001-11-30", "label": "닷컴 버블 리세션"},
@@ -234,7 +241,7 @@ def extract_recession_periods(usrec: pd.Series) -> List[Dict[str, str]]:
             in_rec = True
             start_dt = dt
         elif not is_rec and in_rec and start_dt is not None and prev_dt is not None:
-            end_dt = (prev_dt + pd.offsets.MonthEnd(0))
+            end_dt = prev_dt + pd.offsets.MonthEnd(0)
             periods.append({
                 "start": start_dt.strftime("%Y-%m-%d"),
                 "end": end_dt.strftime("%Y-%m-%d"),
@@ -245,7 +252,7 @@ def extract_recession_periods(usrec: pd.Series) -> List[Dict[str, str]]:
         prev_dt = dt
 
     if in_rec and start_dt is not None and prev_dt is not None:
-        end_dt = (prev_dt + pd.offsets.MonthEnd(0))
+        end_dt = prev_dt + pd.offsets.MonthEnd(0)
         periods.append({
             "start": start_dt.strftime("%Y-%m-%d"),
             "end": end_dt.strftime("%Y-%m-%d"),
@@ -506,11 +513,7 @@ def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any
 
 
 def discover_available_gemini_models(api_key: str) -> List[str]:
-    """
-    [미래 대비 자동 우회] 하드코딩된 모델들이 향후 종료(404)되거나 변경될 경우,
-    Google AI Studio의 실시간 모델 목록 API를 조회해 현재 호출 가능한
-    최신 텍스트 생성(generateContent) 모델들을 우선순위대로 자동 탐색합니다.
-    """
+    """실시간 모델 목록 API를 조회해 호출 가능한 최신 무료 모델을 자동 탐색합니다."""
     list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
     excluded_keywords = (
         "tts", "image", "live", "audio", "embed", "aqa", "imagen",
@@ -534,7 +537,6 @@ def discover_available_gemini_models(api_key: str) -> List[str]:
                 continue
             candidates.append(short_name)
 
-        # 무료 티어 친화적 고속 모델(helium, flash, lite) 우선 정렬
         def priority_key(name: str) -> tuple[int, str]:
             ln = name.lower()
             if "helium" in ln:
@@ -554,20 +556,12 @@ def discover_available_gemini_models(api_key: str) -> List[str]:
 def enhance_with_gemini(
     regime: Dict[str, Any], cards: List[Dict[str, Any]]
 ) -> tuple[Dict[str, Any], List[Dict[str, Any]], bool]:
-    """
-    [선택 기능] GEMINI_API_KEY 환경 변수가 설정된 경우,
-    8대 지표의 최신 수치와 판정 상태를 Gemini API에 전달해
-    맥락 기반의 종합 결론 및 지표별 최신 해석 문구를 생성합니다.
-    - 1차: 최신 무료 티어 권장 모델 순차 시도 (gemini-helium → 3.8-flash → 3.6-flash → 3.5-flash-lite)
-    - 2차: 향후 모델명 변경/종료 시 실시간 모델 목록 API로 자동 탐색 후 우회 호출
-    - 3차: 모두 실패 시 기존 룰 기반 해석으로 안전 폴백
-    """
+    """GEMINI_API_KEY 설정 시 8대 지표 심층 해석 및 섹터·전략을 생성합니다."""
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print("[INFO] GEMINI_API_KEY 미설정 — 기본 룰 기반 해석을 사용합니다.")
         return regime, cards, False
 
-    # 1차 후보: 2026년 12월 기준 최신 무료 티어 지원 모델 우선순위
     custom_model = os.getenv("GEMINI_MODEL", "").strip()
     primary_models = list(dict.fromkeys(
         m for m in [
@@ -658,12 +652,10 @@ def enhance_with_gemini(
                 print(f"[WARN] Gemini({model}) 호출 실패: {exc}")
         return False, last_err
 
-    # 1차: 최신 권장 모델 순차 시도
     ok, last_err = try_models(primary_models)
     if ok:
         return regime, cards, True
 
-    # 2차: 향후 모델명이 모두 바뀌었을 때 실시간 모델 목록 자동 탐색 후 최대 5개 우회 시도
     print("[INFO] 기본 후보 모델 모두 실패 — 실시간 사용 가능 모델 자동 탐색을 시도합니다.")
     discovered = [m for m in discover_available_gemini_models(api_key) if m not in primary_models][:5]
     if discovered:
@@ -683,7 +675,6 @@ def enhance_with_gemini(
 def run_pipeline() -> Dict[str, Any]:
     print("[INFO] 외부 데이터 수집 시작...")
 
-    # FRED 시계열
     dgs10 = safe_fetch(fetch_fred_series, "DGS10")
     t10y3m = safe_fetch(fetch_fred_series, "T10Y3M")
     t10y2y = safe_fetch(fetch_fred_series, "T10Y2Y")
@@ -692,11 +683,10 @@ def run_pipeline() -> Dict[str, Any]:
     effr = safe_fetch(fetch_fred_series, "EFFR")
     bb_yield = safe_fetch(fetch_fred_series, "BAMLH0A1HYBBEY")
     ccc_yield = safe_fetch(fetch_fred_series, "BAMLH0A3HYCEY")
-    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=4100)
-    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=4100)
-    usrec = safe_fetch(fetch_fred_series, "USREC", lookback_days=4100)
+    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=7800)
+    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=7800)
+    usrec = safe_fetch(fetch_fred_series, "USREC", lookback_days=7800)
 
-    # Yahoo Finance 시계열
     vix = safe_fetch(fetch_yf_close, "^VIX")
     vix3m = safe_fetch(fetch_yf_close, "^VIX3M")
     dxy = safe_fetch(fetch_yf_close, "DX-Y.NYB")
@@ -705,7 +695,6 @@ def run_pipeline() -> Dict[str, Any]:
     gld = safe_fetch(fetch_yf_close, "GLD")
     uso = safe_fetch(fetch_yf_close, "USO")
 
-    # [폴백] FRED 미 10년물·10Y-3M 수집 실패 시 Yahoo Finance(^TNX, ^IRX)로 자동 대체
     if dgs10.empty:
         print("[INFO] FRED DGS10 비어있음 → Yahoo Finance ^TNX로 대체 수집")
         dgs10 = safe_fetch(fetch_yf_close, "^TNX")
@@ -716,13 +705,9 @@ def run_pipeline() -> Dict[str, Any]:
             df_c = pd.DataFrame({"y10": dgs10, "m3": irx}).sort_index().ffill().dropna()
             t10y3m = (df_c["y10"] - df_c["m3"]).rename("T10Y3M")
 
-    # Core CPI YoY (%) 계산
     core_cpi_yoy = (core_cpi_idx.pct_change(12) * 100).dropna() if len(core_cpi_idx) > 12 else pd.Series(dtype=float)
-
-    # VIX / VIX3M 기간구조 비율
     vix_ratio_series = (vix / vix3m).dropna() if (not vix.empty and not vix3m.empty) else pd.Series(dtype=float)
 
-    # 최신값 추출
     v_us10y, d_us10y = latest_value(dgs10)
     v_curve, d_curve = latest_value(t10y3m)
     v_fed_u, _ = latest_value(fed_upper)
@@ -739,7 +724,6 @@ def run_pipeline() -> Dict[str, Any]:
     v_bb, _ = latest_value(bb_yield)
     v_ccc, _ = latest_value(ccc_yield)
 
-    # 변화폭 계산
     us10y_60d_bp = change_over_days(dgs10, 60, "bp")
     us10y_1m_bp = change_over_days(dgs10, 30, "bp")
     curve_1m_bp = change_over_days(t10y3m, 30, "bp")
@@ -770,7 +754,6 @@ def run_pipeline() -> Dict[str, Any]:
     }
     card_evals = evaluate_card_statuses(eval_inputs)
 
-    # 상단 8개 지표 카드 구성
     cards = [
         {
             "id": "us10y",
@@ -793,7 +776,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "ccc", "name": "CCC 이하 회사채", "color": "#991b1b"},
                 {"key": "bb", "name": "BB 회사채", "color": "#1d4ed8"},
             ],
-            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=3660),
+            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=7320),
         },
         {
             "id": "curve",
@@ -813,7 +796,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "t10y3m", "name": "10Y-3M 금리차", "color": "#2563eb"},
                 {"key": "t10y2y", "name": "10Y-2Y 금리차", "color": "#7c3aed"},
             ],
-            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=3660),
+            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=7320),
         },
         {
             "id": "fed_rate",
@@ -834,7 +817,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "effr", "name": "실효금리(EFFR)", "color": "#0284c7"},
                 {"key": "lower", "name": "기준금리 하단", "color": "#cbd5e1"},
             ],
-            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=3660),
+            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=7320),
         },
         {
             "id": "vix",
@@ -855,7 +838,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "vix", "name": "VIX (1개월)", "color": "#dc2626"},
                 {"key": "vix3m", "name": "VIX3M (3개월)", "color": "#475569"},
             ],
-            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=3660),
+            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=7320),
         },
         {
             "id": "dxy",
@@ -874,7 +857,7 @@ def run_pipeline() -> Dict[str, Any]:
             "series_meta": [
                 {"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"},
             ],
-            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=3660),
+            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=7320),
         },
         {
             "id": "kospi",
@@ -894,7 +877,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "kospi", "name": "KOSPI", "color": "#2563eb"},
                 {"key": "sp500", "name": "S&P 500", "color": "#64748b"},
             ],
-            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=3660),
+            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=7320),
         },
         {
             "id": "commodities",
@@ -915,7 +898,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "gld", "name": "금 (GLD)", "color": "#ca8a04"},
                 {"key": "uso", "name": "원유 (USO)", "color": "#334155"},
             ],
-            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=3660),
+            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=7320),
         },
         {
             "id": "macro",
@@ -936,10 +919,10 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "core_cpi", "name": "근원 CPI (YoY %)", "color": "#e11d48"},
                 {"key": "unrate", "name": "실업률 (%)", "color": "#0284c7"},
             ],
-            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=3660),
+            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=7320),
         },
     ]
-    # 각 카드에 정량 판정(status), 핵심 의미(meaning), 판정 기준(criteria), 해석(diagnosis), 전략(strategy) 주입
+
     for card in cards:
         ev = card_evals.get(card["id"], {})
         card["status"] = ev.get("status", "주의")
