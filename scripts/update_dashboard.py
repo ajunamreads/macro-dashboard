@@ -234,6 +234,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "글로벌 자산의 할인율(중력). 금리가 높을수록 주식 밸류에이션과 기업 조달 비용을 압박합니다.",
         "criteria": "안정 3.5~4.2% · 주의 4.2~4.5% · 경계 4.5~5.0% · 위험 5.0%↑(CCC 17%↑)",
         "diagnosis": diag,
+        "strategy": "고금리 구간에서는 현금흐름이 탄탄한 퀄리티 대형주·보험·에너지·단기채(MMF) 비중이 유리하며, 부채 비율이 높은 적자 성장주는 경계해야 합니다.",
     }
 
     # 2. 10Y-3M 커브
@@ -253,6 +254,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "경기 침체 선행 지표. 역전(-)은 긴축 과잉을, 역전 후 급격한 정상화(+)는 침체 직전 경계 신호를 뜻합니다.",
         "criteria": "안정 +0.5~+1.5%p · 주의 0~+0.5%p · 경계 -0.5~0%p · 위험 -0.5%p↓",
         "diagnosis": diag,
+        "strategy": "커브 정상화 구간에서는 은행·산업재·인프라 등 경기 순환주를 선별 관찰하되, 장기금리 급등 동반 시 방어주(헬스케어·필수소비재)로 균형을 맞추세요.",
     }
 
     # 3. 연준 기준금리
@@ -273,6 +275,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "통화 정책의 방향성(긴축 vs 완화). 절대 수준과 함께 인상·동결·인하 사이클 전환이 핵심입니다.",
         "criteria": "안정 완화/중립 · 주의 동결 유지 · 경계 고금리 장기화(4%↑) · 위험 재인상",
         "diagnosis": diag,
+        "strategy": "고금리 장기화·재긴축 국면에서는 순현금 보유 빅테크, 고배당 가치주, 단기 국채 ETF가 방어력을 제공하며 레버리지 투자는 축소가 유효합니다.",
     }
 
     # 4. CBOE VIX
@@ -295,6 +298,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "향후 30일 주식시장 예상 변동성(공포지수). VIX/VIX3M이 1.0을 넘으면 단기 패닉 신호입니다.",
         "criteria": "안정 15 미만 · 주의 15~20 · 경계 20~25 · 위험 25↑ 또는 VIX/3M ≥ 1.0",
         "diagnosis": diag,
+        "strategy": "VIX 20 이상 변동성 장세에서는 저변동성(Low-Vol)·필수소비재·유틸리티·방산 섹터로 변동성을 낮추고 우량주 분할 매수 전략이 유효합니다.",
     }
 
     # 5. 달러 인덱스 (DXY)
@@ -315,6 +319,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "글로벌 자금의 안전자산 쏠림과 신흥국 유동성 압박 강도를 보여줍니다.",
         "criteria": "안정 100 미만 · 주의 100~104 · 경계 104~107 · 위험 107↑(1M +4%↑)",
         "diagnosis": diag,
+        "strategy": "강달러 국면에서는 미국 내수·소프트웨어·달러 매출 비중이 높은 국내 수출주(자동차·조선·방산)가 상대적으로 유리하고, 신흥국 내수주는 주의가 필요합니다.",
     }
 
     # 6. KOSPI
@@ -334,6 +339,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "글로벌 제조업·수출 경기 및 신흥국 위험자산 선호도를 반영하는 민감한 풍향계입니다.",
         "criteria": "안정 추세 상승 · 주의 횡보(±3%) · 경계 변동성 확대 · 위험 추세 이탈(-7%↓)",
         "diagnosis": diag,
+        "strategy": "국내 증시 변동성 확대 시 실적 가시성이 뚜렷한 AI 반도체 밸류체인, 전력기기, 방산·조선 등 글로벌 수주 산업 중심의 압축 대응이 유효합니다.",
     }
 
     # 7. 금(GLD) / 원유(USO)
@@ -357,6 +363,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "금은 통화가치 헤지·안전자산, 원유는 경기 수요·인플레 압력입니다. 동반 하락은 유동성 수축 신호입니다.",
         "criteria": "안정 균형 · 주의 혼조 · 경계 동반 약세(-4%↓)/유가 급등 · 위험 금↑+원유↓ 괴리",
         "diagnosis": diag,
+        "strategy": "금·원유 동반 조정 시 현금성 자산과 금 분할 적립으로 유동성 수축에 대비하고, 유가 반등 시 에너지·정유·원자재 관련주 헤지를 고려하세요.",
     }
 
     # 8. 근원 CPI / 실업률
@@ -378,6 +385,7 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
         "meaning": "연준의 양대 책무(물가 목표 2.0% + 완전고용). 물가 반등과 고용 둔화가 겹치면 스태그플레이션 위험이 커집니다.",
         "criteria": "안정 CPI ≤2.4% · 주의 2.5~2.7% · 경계 2.8~3.2% · 위험 3.3%↑ 또는 실업률 4.8%↑",
         "diagnosis": diag,
+        "strategy": "끈적한 물가(2% 후반↑)와 견조한 고용 조합에서는 가격 전가력이 강한 플랫폼·필수소비재·헬스케어·에너지 섹터가 마진 방어에 유리합니다.",
     }
 
     return results
@@ -421,12 +429,29 @@ def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any
 
     summary = (
         f"8대 지표 판정: 위험 {counts['위험']} · 경계 {counts['경계']} · 주의 {counts['주의']} · 안정 {counts['안정']} "
-        f"(종합 리스크 {risk_score}/100점). 상단 카드를 탭해 지표별 핵심 의미와 기준을 확인하세요."
+        f"(종합 리스크 {risk_score}/100점). 상단 카드를 탭해 지표별 핵심 의미와 전략을 확인하세요."
     )
+
+    if risk_score >= 75 or counts["위험"] >= 3:
+        sector_outlook = (
+            "과거 긴축 정점·신용 경색 구간(2022년 하반기 등)에서는 현금성 단기채(MMF), 헬스케어, 필수소비재, 방산·에너지 등 "
+            "확실한 현금흐름과 방어력을 갖춘 섹터가 상대 강세를 보였습니다."
+        )
+    elif risk_score >= 55 or (counts["경계"] + counts["위험"]) >= 4:
+        sector_outlook = (
+            "과거 고금리·강달러가 동반된 혼합 경계 국면(2018년 하반기, 2023년 하반기)에서는 순현금 빅테크·AI 인프라·전력기기·방산·보험 등 "
+            "실적 가시성과 가격 전가력이 높은 퀄리티 산업이 시장을 주도했습니다."
+        )
+    else:
+        sector_outlook = (
+            "과거 금리 안정·경기 연착륙 국면(1995년, 2019년)에서는 AI·반도체·소프트웨어 등 성장주와 함께 "
+            "산업재·금융·중소형 우량주로 매기가 확산되는 흐름이 나타났습니다."
+        )
 
     return {
         "title": title,
         "summary": summary,
+        "sector_outlook": sector_outlook,
         "risk_score": risk_score,
         "counts": counts,
         "pillars": pillars,
@@ -524,11 +549,16 @@ def enhance_with_gemini(
     ]
 
     prompt = (
-        "당신은 월스트리트 매크로 전략가입니다. 아래 오늘의 8대 매크로 지표 최신 데이터를 분석해 "
-        "한국어로 간결하고 통찰력 있는 해석을 JSON으로 작성하세요.\n"
-        "- regime_title: 현재 시장 국면 한 줄 요약 (32자 이내, 예: '고금리·강달러 압박 속 선별 대응 구간')\n"
-        "- regime_summary: 8개 지표의 상호작용을 반영한 종합 결론 및 대응 팁 (110자 이내 1~2문장)\n"
-        "- diagnoses: 각 카드 id를 키로 하는 1문장 현재 해석 (각 65자 이내, 실제 수치 언급)\n\n"
+        "당신은 20년 경력의 월스트리트 수석 매크로·주식 전략가입니다.\n"
+        "아래 오늘의 8대 매크로 지표 최신 데이터를 종합 분석하여, 개인 및 기관 투자자가 실제 포트폴리오 전략에 바로 활용할 수 있도록 "
+        "깊이 있고 구체적인 한국어 인사이트를 JSON으로 작성하세요.\n\n"
+        "[출력 JSON 키 및 작성 가이드]\n"
+        "1. regime_title (문자열, 35자 이내): 현재 시장 국면을 압축하는 임팩트 있는 한 줄 제목\n"
+        "2. regime_summary (문자열, 180~260자, 2~3문장): 금리·커브·연준·변동성·달러·원자재·물가 간 상호작용을 꿰뚫는 거시 진단 및 핵심 리스크 포인트\n"
+        "3. regime_sector_outlook (문자열, 180~260자, 2~3문장): 과거 유사했던 매크로 국면(예: 1995년 연착륙, 2018년 긴축 후반, 2022~2023년 고금리·강달러 등)을 구체적으로 언급하고, "
+        "당시 상대 강세를 보였거나 현 국면에서 유망한 섹터·테마·산업(예: AI 인프라, 전력기기, 방산, 헬스케어, 보험, 순현금 빅테크 등)과 피해야 할 취약 업종을 제시\n"
+        "4. diagnoses (객체, 각 카드 id를 키로 사용, 각 110~160자 2문장): 해당 지표의 최신 수치를 직접 인용해 현재 시장에 미치는 파급력과 숨은 의미를 전문가 시각으로 해석\n"
+        "5. strategies (객체, 각 카드 id를 키로 사용, 각 100~150자 1~2문장): 해당 지표의 현 수준에서 유리한 구체적 섹터·산업·테마와 실전 포트폴리오 대응 전략(비중 조절, 스타일 선택 등)\n\n"
         f"[현재 종합 리스크 점수]: {regime.get('risk_score')}/100\n"
         f"[8대 지표 스냅샷]: {json.dumps(snapshot, ensure_ascii=False)}"
     )
@@ -537,6 +567,7 @@ def enhance_with_gemini(
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
             "responseMimeType": "application/json",
+            "maxOutputTokens": 4096,
         },
     }
 
@@ -545,7 +576,7 @@ def enhance_with_gemini(
         for model in model_list:
             endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
             try:
-                resp = requests.post(endpoint, json=body, timeout=30)
+                resp = requests.post(endpoint, json=body, timeout=45)
                 if resp.status_code in (404, 429):
                     print(f"[INFO] 모델 {model} 사용 불가({resp.status_code}) — 다음 후보 모델로 우회합니다.")
                     continue
@@ -558,15 +589,22 @@ def enhance_with_gemini(
                     regime["title"] = parsed["regime_title"].strip()
                 if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
                     regime["summary"] = parsed["regime_summary"].strip()
+                if isinstance(parsed.get("regime_sector_outlook"), str) and parsed["regime_sector_outlook"].strip():
+                    regime["sector_outlook"] = parsed["regime_sector_outlook"].strip()
 
                 diag_map = parsed.get("diagnoses", {})
-                if isinstance(diag_map, dict):
-                    for card in cards:
+                strat_map = parsed.get("strategies", {})
+                for card in cards:
+                    if isinstance(diag_map, dict):
                         ai_diag = diag_map.get(card["id"])
                         if isinstance(ai_diag, str) and ai_diag.strip():
                             card["diagnosis"] = ai_diag.strip()
+                    if isinstance(strat_map, dict):
+                        ai_strat = strat_map.get(card["id"])
+                        if isinstance(ai_strat, str) and ai_strat.strip():
+                            card["strategy"] = ai_strat.strip()
 
-                print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
+                print(f"[SUCCESS] Gemini({model}) 심층 AI 해석·섹터 전략 반영 완료")
                 return True, None
             except Exception as exc:
                 last_err = exc
@@ -853,14 +891,14 @@ def run_pipeline() -> Dict[str, Any]:
             "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=2200),
         },
     ]
-
-    # 각 카드에 정량 판정(status), 핵심 의미(meaning), 판정 기준(criteria), 해석(diagnosis) 주입
+    # 각 카드에 정량 판정(status), 핵심 의미(meaning), 판정 기준(criteria), 해석(diagnosis), 전략(strategy) 주입
     for card in cards:
         ev = card_evals.get(card["id"], {})
         card["status"] = ev.get("status", "주의")
         card["meaning"] = ev.get("meaning", "")
         card["criteria"] = ev.get("criteria", "")
         card["diagnosis"] = ev.get("diagnosis", "")
+        card["strategy"] = ev.get("strategy", "")
 
     regime = evaluate_regime(eval_inputs, card_evals)
     regime, cards, ai_used = enhance_with_gemini(regime, cards)
