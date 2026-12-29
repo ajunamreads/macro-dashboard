@@ -73,17 +73,7 @@
           </div>
           <!-- 컬러 리스크 게이지 (안정 → 주의 → 경계 → 위험) -->
           <div class="space-y-0.5 max-w-lg">
-            <div class="relative w-full h-2.5 rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 via-65% to-rose-600 shadow-inner">
-              <div id="regime-marker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[2.5px] border-slate-950 shadow transition-all duration-500" style="left: 62%;"></div>
-            </div>
-            <div class="flex justify-between text-[9px] font-bold text-slate-500 px-0.5 leading-none">
-              <span>안정(정상)</span>
-              <span>주의(중립)</span>
-              <span>경계</span>
-              <span>위험</span>
-            </div>
-          </div>
-          <p id="regime-summary" class="text-[11px] sm:text-xs text-slate-700 font-medium leading-tight">
+          <p id="regime-summary" class="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
             8대 지표 판정 결과를 종합해 현재 시장 국면을 표시합니다.
           </p>
         </div>
@@ -91,6 +81,16 @@
         <!-- 우측: 4대 축 상태 카드 (모바일 1줄 4열 컴팩트) -->
         <div id="regime-pillars" class="grid grid-cols-4 gap-1.5 shrink-0">
           <!-- JS로 렌더링 -->
+        </div>
+      </div>
+
+      <!-- 과거 유사 국면 기반 유망 섹터·테마 인사이트 박스 -->
+      <div id="regime-sector-box" class="hidden mt-2.5 pt-2.5 border-t border-slate-200">
+        <div class="rounded-lg bg-slate-50 border border-slate-200 px-3 py-2 flex items-start gap-2">
+          <span class="shrink-0 px-1.5 py-0.5 rounded bg-indigo-700 text-white text-[10px] font-bold leading-none mt-0.5">
+            유사 국면 · 유망 섹터
+          </span>
+          <p id="regime-sector-outlook" class="text-[11px] sm:text-xs text-slate-800 font-medium leading-relaxed"></p>
         </div>
       </div>
     </section>
@@ -133,12 +133,8 @@
               </p>
             </div>
             <span id="chart-updated-badge" class="shrink-0 text-[10px] sm:text-[11px] px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 font-bold leading-tight">
-              기준일 -
-            </span>
-          </div>
-
-          <!-- 선택한 지표의 핵심 의미 · 현시점 해석 · 판정 기준 박스 -->
-          <div id="indicator-insight-box" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-2 space-y-1 text-[11px] sm:text-xs leading-snug">
+          <!-- 선택한 지표의 핵심 의미 · 현시점 해석 · 유효 섹터/전략 · 판정 기준 박스 -->
+          <div id="indicator-insight-box" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-2.5 space-y-1.5 text-[11px] sm:text-xs leading-relaxed">
             <div class="flex items-start gap-1.5">
               <span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-900 text-white text-[10px] font-bold leading-none mt-0.5">핵심 의미</span>
               <p id="insight-meaning" class="text-slate-800 font-medium">-</p>
@@ -147,7 +143,11 @@
               <span id="insight-diagnosis-label" class="shrink-0 px-1.5 py-0.5 rounded bg-emerald-700 text-white text-[10px] font-bold leading-none mt-0.5">현재 해석</span>
               <p id="insight-diagnosis" class="text-slate-950 font-semibold">-</p>
             </div>
-            <div class="flex items-start gap-1.5 pt-0.5 border-t border-slate-200/80">
+            <div id="insight-strategy-row" class="hidden flex items-start gap-1.5 pt-1 border-t border-slate-200/80">
+              <span class="shrink-0 px-1.5 py-0.5 rounded bg-indigo-700 text-white text-[10px] font-bold leading-none mt-0.5">섹터·전략</span>
+              <p id="insight-strategy" class="text-slate-900 font-medium">-</p>
+            </div>
+            <div class="flex items-start gap-1.5 pt-1 border-t border-slate-200/80">
               <span class="shrink-0 px-1.5 py-0.5 rounded bg-slate-200 text-slate-700 text-[10px] font-bold leading-none mt-0.5">판정 기준</span>
               <p id="insight-criteria" class="text-[10px] sm:text-[11px] text-slate-600 font-medium">-</p>
             </div>
@@ -250,7 +250,8 @@
         generated_at: '2026-12-17 07:15 KST (샘플)',
         regime: {
           title: '혼합 경계 구간 — 재긴축·고금리 압박 속 신용 양극화',
-          summary: '8대 지표 판정: 위험 2 · 경계 5 · 주의 0 · 안정 1 (종합 리스크 68/100점). 상단 카드를 탭해 핵심 의미와 판정 기준을 확인하세요.',
+          summary: '미 10년물(4.89%)과 강달러(106.3)가 유동성을 압박하는 가운데 CCC 회사채 금리(18.31%) 급등으로 한계기업 신용 스트레스가 확대되고 있습니다. 다만 고용(4.0%)과 VIX 기간구조(0.89)가 패닉을 방어하고 있어 전면 약세보다는 극심한 종목 차별화 장세로 전개 중입니다.',
+          sector_outlook: '2023년 하반기 고금리·강달러 국면과 유사하게 부채 부담이 큰 중소형·적자 성장주는 부진한 반면, 순현금 보유 AI 빅테크·전력기기·방산·손해보험·단기채(MMF) 등 확실한 현금흐름과 가격 전가력을 갖춘 퀄리티 산업이 상대 강세를 보였습니다.',
           risk_score: 68,
           counts: { 위험: 2, 경계: 5, 주의: 0, 안정: 1 },
           pillars: [
@@ -267,7 +268,8 @@
             status: '위험',
             meaning: '글로벌 자산의 할인율(중력). 금리가 높을수록 주식 밸류에이션과 기업 조달 비용을 압박합니다.',
             criteria: '안정 3.5~4.2% · 주의 4.2~4.5% · 경계 4.5~5.0% · 위험 5.0%↑(CCC 17%↑)',
-            diagnosis: '국채 10년물(4.89%)이 5% 턱밑이며, CCC 회사채 금리(18.31%) 급등으로 한계기업 신용 스트레스가 뚜렷합니다.',
+            diagnosis: '국채 10년물(4.89%)이 5% 턱밑이며, CCC 회사채 금리(18.31%) 급등으로 한계기업 신용 스트레스가 뚜렷합니다. 고금리 장기화가 주식 밸류에이션 상단을 강하게 누르는 국면입니다.',
+            strategy: '재무건전성이 우수한 퀄리티 대형주·보험·에너지·단기채(MMF) 비중을 유지하고, 차환 부담이 큰 바이오·리츠·적자 성장주 비중은 보수적으로 관리하세요.',
             sidebar_desc: '금리와 신용 부담이 커졌나?',
             display_value: '4.89%',
             sub_text: '60D -7bp',
@@ -539,6 +541,14 @@
       document.getElementById('regime-summary').textContent = regime.summary;
       document.getElementById('regime-marker').style.left = `${score}%`;
 
+      const sectorBox = document.getElementById('regime-sector-box');
+      if (regime.sector_outlook && String(regime.sector_outlook).trim()) {
+        sectorBox.classList.remove('hidden');
+        document.getElementById('regime-sector-outlook').textContent = regime.sector_outlook;
+      } else {
+        sectorBox.classList.add('hidden');
+      }
+
       // 좌측 액센트 보더 색상 동적 반영
       const accentBox = document.getElementById('regime-accent-box');
       const borderColor = score >= 75 ? 'border-rose-600' : score >= 55 ? 'border-amber-500' : score >= 35 ? 'border-sky-500' : 'border-emerald-500';
@@ -674,7 +684,7 @@
       badgeEl.innerHTML = `<span class="w-1.5 h-1.5 rounded-full ${st.dot}"></span>${status}`;
 
       const insightBox = document.getElementById('indicator-insight-box');
-      if (card.meaning || card.diagnosis || card.criteria) {
+      if (card.meaning || card.diagnosis || card.criteria || card.strategy) {
         insightBox.classList.remove('hidden');
         document.getElementById('insight-meaning').textContent = card.meaning || '-';
         document.getElementById('insight-diagnosis').textContent = card.diagnosis || '-';
@@ -682,6 +692,13 @@
         const diagLabel = document.getElementById('insight-diagnosis-label');
         if (diagLabel) {
           diagLabel.textContent = state.data.ai_enhanced ? 'AI 해석' : '현재 해석';
+        }
+        const stratRow = document.getElementById('insight-strategy-row');
+        if (card.strategy && String(card.strategy).trim()) {
+          stratRow.classList.remove('hidden');
+          document.getElementById('insight-strategy').textContent = card.strategy;
+        } else {
+          stratRow.classList.add('hidden');
         }
       } else {
         insightBox.classList.add('hidden');
