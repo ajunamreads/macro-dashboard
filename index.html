@@ -73,6 +73,16 @@
           </div>
           <!-- 컬러 리스크 게이지 (안정 → 주의 → 경계 → 위험) -->
           <div class="space-y-0.5 max-w-lg">
+            <div class="relative w-full h-2.5 rounded-full bg-gradient-to-r from-emerald-500 via-amber-400 via-65% to-rose-600 shadow-inner">
+              <div id="regime-marker" class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-4 h-4 rounded-full bg-white border-[2.5px] border-slate-950 shadow transition-all duration-500" style="left: 62%;"></div>
+            </div>
+            <div class="flex justify-between text-[9px] font-bold text-slate-500 px-0.5 leading-none">
+              <span>안정(정상)</span>
+              <span>주의(중립)</span>
+              <span>경계</span>
+              <span>위험</span>
+            </div>
+          </div>
           <p id="regime-summary" class="text-[11px] sm:text-xs text-slate-700 font-medium leading-relaxed">
             8대 지표 판정 결과를 종합해 현재 시장 국면을 표시합니다.
           </p>
@@ -133,6 +143,10 @@
               </p>
             </div>
             <span id="chart-updated-badge" class="shrink-0 text-[10px] sm:text-[11px] px-2 py-0.5 rounded-md bg-slate-200 text-slate-800 font-bold leading-tight">
+              기준일 -
+            </span>
+          </div>
+
           <!-- 선택한 지표의 핵심 의미 · 현시점 해석 · 유효 섹터/전략 · 판정 기준 박스 -->
           <div id="indicator-insight-box" class="rounded-lg border border-slate-200 bg-slate-50 px-2.5 sm:px-3 py-2.5 space-y-1.5 text-[11px] sm:text-xs leading-relaxed">
             <div class="flex items-start gap-1.5">
@@ -539,7 +553,8 @@
       const score = Math.min(96, Math.max(4, regime.risk_score || 50));
       document.getElementById('regime-title').textContent = regime.title;
       document.getElementById('regime-summary').textContent = regime.summary;
-      document.getElementById('regime-marker').style.left = `${score}%`;
+      const markerEl = document.getElementById('regime-marker');
+      if (markerEl) markerEl.style.left = `${score}%`;
 
       const sectorBox = document.getElementById('regime-sector-box');
       if (regime.sector_outlook && String(regime.sector_outlook).trim()) {
@@ -922,12 +937,19 @@
       });
 
       // 1순위: 실제 자동 수집된 data/dashboard_data.json 불러오기 시도
+      let liveData = null;
       try {
         const res = await fetch('./data/dashboard_data.json', { cache: 'no-store' });
-        if (!res.ok) throw new Error('JSON not found');
-        const liveData = await res.json();
-        applyDashboardData(liveData, '실시간 JSON 연동');
+        if (res.ok) {
+          liveData = await res.json();
+        }
       } catch (_) {
+        liveData = null;
+      }
+
+      if (liveData && Array.isArray(liveData.cards) && liveData.cards.length > 0) {
+        applyDashboardData(liveData, '실시간 JSON 연동');
+      } else {
         // 2순위: 미리보기/로컬 환경에서는 내장 샘플 데이터로 즉시 렌더링
         applyDashboardData(buildFallbackData(), '미리보기 샘플 모드');
       }
