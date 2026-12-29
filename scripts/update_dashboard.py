@@ -442,8 +442,14 @@ def enhance_with_gemini(
         print("[INFO] GEMINI_API_KEY 미설정 — 기본 룰 기반 해석을 사용합니다.")
         return regime, cards, False
 
-    model = os.getenv("GEMINI_MODEL", "gemini-2.5-flash").strip() or "gemini-2.5-flash"
-    endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+    # 최신 무료 티어 지원 모델 우선 시도 (404 발생 시 다음 후보 모델로 자동 전환)
+    custom_model = os.getenv("GEMINI_MODEL", "").strip()
+    candidate_models = [
+        m for m in [custom_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
+        if m
+    ]
+    # 중복 제거 (순서 유지)
+    candidate_models = list(dict.fromkeys(candidate_models))
 
     snapshot = [
         {
@@ -473,35 +479,43 @@ def enhance_with_gemini(
     body = {
         "contents": [{"parts": [{"text": prompt}]}],
         "generationConfig": {
-            "temperature": 0.3,
             "responseMimeType": "application/json",
         },
     }
 
-    try:
-        resp = requests.post(endpoint, json=body, timeout=30)
-        resp.raise_for_status()
-        res_json = resp.json()
-        raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
-        parsed = json.loads(raw_text)
+    last_err: Optional[Exception] = None
+    for model in candidate_models:
+        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+        try:
+            resp = requests.post(endpoint, json=body, timeout=30)
+            if resp.status_code == 404:
+                print(f"[INFO] 모델 {model} 미지원(404) — 다음 후보 모델로 시도합니다.")
+                continue
+            resp.raise_for_status()
+            res_json = resp.json()
+            raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = json.loads(raw_text)
 
-        if isinstance(parsed.get("regime_title"), str) and parsed["regime_title"].strip():
-            regime["title"] = parsed["regime_title"].strip()
-        if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
-            regime["summary"] = parsed["regime_summary"].strip()
+            if isinstance(parsed.get("regime_title"), str) and parsed["regime_title"].strip():
+                regime["title"] = parsed["regime_title"].strip()
+            if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
+                regime["summary"] = parsed["regime_summary"].strip()
 
-        diag_map = parsed.get("diagnoses", {})
-        if isinstance(diag_map, dict):
-            for card in cards:
-                ai_diag = diag_map.get(card["id"])
-                if isinstance(ai_diag, str) and ai_diag.strip():
-                    card["diagnosis"] = ai_diag.strip()
+            diag_map = parsed.get("diagnoses", {})
+            if isinstance(diag_map, dict):
+                for card in cards:
+                    ai_diag = diag_map.get(card["id"])
+                    if isinstance(ai_diag, str) and ai_diag.strip():
+                        card["diagnosis"] = ai_diag.strip()
 
-        print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
-        return regime, cards, True
-    except Exception as exc:
-        print(f"[WARN] Gemini API 호출 실패 — 기본 룰 기반 해석으로 폴백합니다: {exc}")
-        return regime, cards, False
+            print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
+            return regime, cards, True
+        except Exception as exc:
+            last_err = exc
+            print(f"[WARN] Gemini({model}) 호출 실패: {exc}")
+
+    print(f"[WARN] Gemini API 호출 최종 실패 — 기본 룰 기반 해석으로 폴백합니다: {last_err}")
+    return regime, cards, False
 
 
 # =============================================================================
