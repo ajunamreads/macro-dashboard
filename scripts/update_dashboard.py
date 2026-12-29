@@ -25,7 +25,7 @@ import requests
 import yfinance as yf
 
 OUTPUT_PATH = Path("data/dashboard_data.json")
-LOOKBACK_DAYS = 2300  # 최대 6년(6Y) 차트 지원 + 여유분
+LOOKBACK_DAYS = 3750  # 최대 10년(10Y) 차트 지원 (2020년 NBER 리세션 구간 포함)
 
 
 # =============================================================================
@@ -38,7 +38,7 @@ HTTP_HEADERS = {
         "AppleWebKit/537.36 (KHTML, like Gecko) "
         "Chrome/124.0.0.0 Safari/537.36"
     ),
-    "Accept": "text/csv,application/json;q=0.9,*/*;q=0.8",
+    "Accept": "text/csv,application/json,text/plain,*/*",
 }
 
 
@@ -168,11 +168,11 @@ def change_over_days(series: pd.Series, calendar_days: int, mode: str = "pct") -
     if mode == "diff":
         return round(curr_val - base_val, 2)
     if base_val == 0:
-        return None
-    return round(((curr_val - base_val) / base_val) * 100, 2)
-
-
-def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 2200) -> List[Dict[str, Any]]:
+def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 3660) -> List[Dict[str, Any]]:
+    """
+    여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환.
+    - 최근 1년(365일): 일간(Daily) 데이터 100% 유지
+    - 1년 이전~최대 10년: 주간(Weekly) 마지막 영업일로 스마트 다운샘플링 (JSON 용량·렌더링 최적화)
     """
     여러 시계열을 영업일 기준으로 병합·보정(ffill)하여 프론트엔드 차트용 배열로 변환.
     - 최근 1년(365일): 일간(Daily) 데이터 100% 유지
@@ -206,6 +206,53 @@ def build_aligned_timeseries(series_map: Dict[str, pd.Series], days: int = 2200)
             entry[col] = clean_num(row[col], 3)
         records.append(entry)
     return records
+
+
+def extract_recession_periods(usrec: pd.Series) -> List[Dict[str, str]]:
+    """
+    FRED 공식 NBER 리세션 지수(USREC: 1=침체, 0=확장)를
+    차트 배경 하이라이트용 {start, end, label} 구간 배열로 변환합니다.
+    향후 NBER가 사후적으로 새 리세션을 확정 발표하면 자동으로 반영됩니다.
+    """
+    fallback = [
+        {"start": "2001-03-01", "end": "2001-11-30", "label": "닷컴 버블 리세션"},
+        {"start": "2007-12-01", "end": "2009-06-30", "label": "글로벌 금융위기"},
+        {"start": "2020-02-01", "end": "2020-04-30", "label": "코로나19 리세션"},
+    ]
+    if usrec.empty:
+        return fallback
+
+    s = usrec.sort_index()
+    periods: List[Dict[str, str]] = []
+    in_rec = False
+    start_dt: Optional[pd.Timestamp] = None
+    prev_dt: Optional[pd.Timestamp] = None
+
+    for dt, val in s.items():
+        is_rec = float(val) >= 0.5
+        if is_rec and not in_rec:
+            in_rec = True
+            start_dt = dt
+        elif not is_rec and in_rec and start_dt is not None and prev_dt is not None:
+            end_dt = (prev_dt + pd.offsets.MonthEnd(0))
+            periods.append({
+                "start": start_dt.strftime("%Y-%m-%d"),
+                "end": end_dt.strftime("%Y-%m-%d"),
+                "label": "NBER 리세션",
+            })
+            in_rec = False
+            start_dt = None
+        prev_dt = dt
+
+    if in_rec and start_dt is not None and prev_dt is not None:
+        end_dt = (prev_dt + pd.offsets.MonthEnd(0))
+        periods.append({
+            "start": start_dt.strftime("%Y-%m-%d"),
+            "end": end_dt.strftime("%Y-%m-%d"),
+            "label": "NBER 리세션",
+        })
+
+    return periods if periods else fallback
 
 
 def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
@@ -645,8 +692,9 @@ def run_pipeline() -> Dict[str, Any]:
     effr = safe_fetch(fetch_fred_series, "EFFR")
     bb_yield = safe_fetch(fetch_fred_series, "BAMLH0A1HYBBEY")
     ccc_yield = safe_fetch(fetch_fred_series, "BAMLH0A3HYCEY")
-    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=2650)
-    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=2650)
+    core_cpi_idx = safe_fetch(fetch_fred_series, "CPILFESL", lookback_days=4100)
+    unrate = safe_fetch(fetch_fred_series, "UNRATE", lookback_days=4100)
+    usrec = safe_fetch(fetch_fred_series, "USREC", lookback_days=4100)
 
     # Yahoo Finance 시계열
     vix = safe_fetch(fetch_yf_close, "^VIX")
@@ -745,7 +793,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "ccc", "name": "CCC 이하 회사채", "color": "#991b1b"},
                 {"key": "bb", "name": "BB 회사채", "color": "#1d4ed8"},
             ],
-            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=2200),
+            "timeseries": build_aligned_timeseries({"us10y": dgs10, "ccc": ccc_yield, "bb": bb_yield}, days=3660),
         },
         {
             "id": "curve",
@@ -765,7 +813,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "t10y3m", "name": "10Y-3M 금리차", "color": "#2563eb"},
                 {"key": "t10y2y", "name": "10Y-2Y 금리차", "color": "#7c3aed"},
             ],
-            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=2200),
+            "timeseries": build_aligned_timeseries({"t10y3m": t10y3m, "t10y2y": t10y2y}, days=3660),
         },
         {
             "id": "fed_rate",
@@ -786,7 +834,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "effr", "name": "실효금리(EFFR)", "color": "#0284c7"},
                 {"key": "lower", "name": "기준금리 하단", "color": "#cbd5e1"},
             ],
-            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=2200),
+            "timeseries": build_aligned_timeseries({"upper": fed_upper, "effr": effr, "lower": fed_lower}, days=3660),
         },
         {
             "id": "vix",
@@ -807,7 +855,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "vix", "name": "VIX (1개월)", "color": "#dc2626"},
                 {"key": "vix3m", "name": "VIX3M (3개월)", "color": "#475569"},
             ],
-            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=2200),
+            "timeseries": build_aligned_timeseries({"vix": vix, "vix3m": vix3m}, days=3660),
         },
         {
             "id": "dxy",
@@ -826,7 +874,7 @@ def run_pipeline() -> Dict[str, Any]:
             "series_meta": [
                 {"key": "dxy", "name": "DXY 인덱스", "color": "#0f766e"},
             ],
-            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=2200),
+            "timeseries": build_aligned_timeseries({"dxy": dxy}, days=3660),
         },
         {
             "id": "kospi",
@@ -846,7 +894,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "kospi", "name": "KOSPI", "color": "#2563eb"},
                 {"key": "sp500", "name": "S&P 500", "color": "#64748b"},
             ],
-            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=2200),
+            "timeseries": build_aligned_timeseries({"kospi": kospi, "sp500": sp500}, days=3660),
         },
         {
             "id": "commodities",
@@ -867,7 +915,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "gld", "name": "금 (GLD)", "color": "#ca8a04"},
                 {"key": "uso", "name": "원유 (USO)", "color": "#334155"},
             ],
-            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=2200),
+            "timeseries": build_aligned_timeseries({"gld": gld, "uso": uso}, days=3660),
         },
         {
             "id": "macro",
@@ -888,7 +936,7 @@ def run_pipeline() -> Dict[str, Any]:
                 {"key": "core_cpi", "name": "근원 CPI (YoY %)", "color": "#e11d48"},
                 {"key": "unrate", "name": "실업률 (%)", "color": "#0284c7"},
             ],
-            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=2200),
+            "timeseries": build_aligned_timeseries({"core_cpi": core_cpi_yoy, "unrate": unrate}, days=3660),
         },
     ]
     # 각 카드에 정량 판정(status), 핵심 의미(meaning), 판정 기준(criteria), 해석(diagnosis), 전략(strategy) 주입
@@ -902,10 +950,12 @@ def run_pipeline() -> Dict[str, Any]:
 
     regime = evaluate_regime(eval_inputs, card_evals)
     regime, cards, ai_used = enhance_with_gemini(regime, cards)
+    recessions = extract_recession_periods(usrec)
 
     payload = {
         "generated_at": datetime.now(timezone.utc).strftime("%Y-%m-%d %H:%M UTC"),
         "ai_enhanced": ai_used,
+        "recessions": recessions,
         "regime": regime,
         "cards": cards,
     }
