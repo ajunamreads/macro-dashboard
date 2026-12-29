@@ -1,3 +1,4 @@
+```python
 """
 매크로 리스크 대시보드 일일 자동 수집 및 가공 파이프라인
 - Agent 2 (데이터 엔지니어): FRED 및 Yahoo Finance에서 원천 시계열 수집
@@ -360,72 +361,50 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     }
 
     # 8. 근원 CPI / 실업률
-    cpi = m.get("core_cpi")
-    unrate = m.get("unrate")
-    if cpi is None and unrate is None:
-        st, diag = "주의", "물가·고용(FRED) 데이터 수집이 일시 지연되어 확인이 필요합니다."
-    elif (cpi is not None and cpi >= 3.3) or (unrate is not None and unrate >= 4.8):
-        st, diag = "위험", "물가 재상승(3.3%↑) 또는 고용 급랭(4.8%↑)으로 연준 정책 딜레마가 심화되었습니다."
-    elif (cpi is not None and cpi >= 2.8) or (unrate is not None and unrate >= 4.4):
-        st, diag = "경계", f"근원 CPI({cpi:.1f}%)가 목표치(2%)를 크게 상회하며 연준 완화 여력을 제약하고 있습니다." if cpi else "물가·고용 경계 구간입니다."
-    elif (cpi is not None and cpi >= 2.5) or (unrate is not None and unrate >= 4.1):
-        st, diag = "주의", "물가 둔화 속도 또는 실업률 상승 여부를 지속 관찰해야 합니다."
-    else:
-        st, diag = "안정", "물가(2%대 초중반)와 고용이 연준의 목표 범위에 근접해 있습니다."
-    results["macro"] = {
-        "status": st,
-        "meaning": "연준의 양대 책무(물가 목표 2.0% + 완전고용). 물가 반등과 고용 둔화가 겹치면 스태그플레이션 위험이 커집니다.",
-        "criteria": "안정 CPI ≤2.4% · 주의 2.5~2.7% · 경계 2.8~3.2% · 위험 3.3%↑ 또는 실업률 4.8%↑",
-        "diagnosis": diag,
-    }
-
-    return results
-
-
-def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
-    """8개 지표 판정 결과(안정/주의/경계/위험)를 종합해 한 줄 상태와 리스크 점수를 산출합니다."""
-    weight_map = {"안정": 15, "주의": 45, "경계": 72, "위험": 95}
-    counts = {"안정": 0, "주의": 0, "경계": 0, "위험": 0}
-    total_score = 0
-
-    for ev in card_evals.values():
-        st = ev["status"]
-        counts[st] = counts.get(st, 0) + 1
-        total_score += weight_map.get(st, 50)
-
-    risk_score = round(total_score / max(1, len(card_evals)))
-
-    rank = {"안정": 0, "주의": 1, "경계": 2, "위험": 3}
-    worst = lambda keys: max((card_evals[k]["status"] for k in keys if k in card_evals), key=lambda s: rank.get(s, 0), default="주의")
-
-    pillars = [
-        {"id": "rates", "label": "금리·정책", "status": worst(["us10y", "fed_rate"])},
-        {"id": "cycle", "label": "경기·커브", "status": worst(["curve", "macro"])},
-        {"id": "volatility", "label": "변동성·증시", "status": worst(["vix", "kospi"])},
-        {"id": "liquidity", "label": "달러·원자재", "status": worst(["dxy", "commodities"])},
-    ]
-
-    if risk_score >= 75 or counts["위험"] >= 3:
-        title = "위험 방어 구간 — 리스크 자산 축소 및 현금 비중 확대"
-    elif risk_score >= 55 or (counts["경계"] + counts["위험"]) >= 4:
-        title = "혼합 경계 구간 — 선별 대응 및 변동성 관리"
-    elif risk_score >= 35:
-        title = "주의 관찰 구간 — 핵심 지표 방향성 확인 후 대응"
-    else:
-        title = "안정 확장 구간 — 우량 자산 중심 추세 추종 유효"
-
-    summary = (
-        f"8대 지표 판정: 위험 {counts['위험']} · 경계 {counts['경계']} · 주의 {counts['주의']} · 안정 {counts['안정']} "
-        f"(종합 리스크 {risk_score}/100점). 상단 카드를 탭해 지표별 핵심 의미와 기준을 확인하세요."
+def discover_available_gemini_models(api_key: str) -> List[str]:
+    """
+    [미래 대비 자동 우회] 하드코딩된 모델들이 향후 종료(404)되거나 변경될 경우,
+    Google AI Studio의 실시간 모델 목록 API를 조회해 현재 호출 가능한
+    최신 텍스트 생성(generateContent) 모델들을 우선순위대로 자동 탐색합니다.
+    """
+    list_url = f"https://generativelanguage.googleapis.com/v1beta/models?key={api_key}"
+    excluded_keywords = (
+        "tts", "image", "live", "audio", "embed", "aqa", "imagen",
+        "veo", "lyria", "robotics", "transcribe", "deep-research",
+        "vision", "1.5", "2.0", "2.5",
     )
+    try:
+        resp = requests.get(list_url, timeout=15)
+        resp.raise_for_status()
+        models = resp.json().get("models", [])
+        candidates: List[str] = []
+        for m in models:
+            methods = m.get("supportedGenerationMethods", [])
+            if "generateContent" not in methods:
+                continue
+            short_name = m.get("name", "").replace("models/", "").strip()
+            lower_name = short_name.lower()
+            if not short_name or not lower_name.startswith("gemini"):
+                continue
+            if any(bad in lower_name for bad in excluded_keywords):
+                continue
+            candidates.append(short_name)
 
-    return {
-        "title": title,
-        "summary": summary,
-        "risk_score": risk_score,
-        "counts": counts,
-        "pillars": pillars,
-    }
+        # 무료 티어 친화적 고속 모델(helium, flash, lite) 우선 정렬
+        def priority_key(name: str) -> tuple[int, str]:
+            ln = name.lower()
+            if "helium" in ln:
+                return (0, ln)
+            if "flash" in ln and "lite" not in ln:
+                return (1, ln)
+            if "flash-lite" in ln or "lite" in ln:
+                return (2, ln)
+            return (3, ln)
+
+        return sorted(list(dict.fromkeys(candidates)), key=priority_key)
+    except Exception as exc:
+        print(f"[WARN] Gemini 실시간 모델 자동 탐색 실패: {exc}")
+        return []
 
 
 def enhance_with_gemini(
@@ -435,21 +414,27 @@ def enhance_with_gemini(
     [선택 기능] GEMINI_API_KEY 환경 변수가 설정된 경우,
     8대 지표의 최신 수치와 판정 상태를 Gemini API에 전달해
     맥락 기반의 종합 결론 및 지표별 최신 해석 문구를 생성합니다.
-    키가 없거나 호출이 실패하면 기존 룰 기반 문구를 그대로 유지합니다.
+    - 1차: 최신 무료 티어 권장 모델 순차 시도 (gemini-helium → 3.8-flash → 3.6-flash → 3.5-flash-lite)
+    - 2차: 향후 모델명 변경/종료 시 실시간 모델 목록 API로 자동 탐색 후 우회 호출
+    - 3차: 모두 실패 시 기존 룰 기반 해석으로 안전 폴백
     """
     api_key = os.getenv("GEMINI_API_KEY", "").strip()
     if not api_key:
         print("[INFO] GEMINI_API_KEY 미설정 — 기본 룰 기반 해석을 사용합니다.")
         return regime, cards, False
 
-    # 최신 무료 티어 지원 모델 우선 시도 (404 발생 시 다음 후보 모델로 자동 전환)
+    # 1차 후보: 2026년 12월 기준 최신 무료 티어 지원 모델 우선순위
     custom_model = os.getenv("GEMINI_MODEL", "").strip()
-    candidate_models = [
-        m for m in [custom_model, "gemini-3.8-flash", "gemini-3.5-flash-lite", "gemini-3.5-flash"]
+    primary_models = list(dict.fromkeys(
+        m for m in [
+            custom_model,
+            "gemini-helium",
+            "gemini-3.8-flash",
+            "gemini-3.6-flash",
+            "gemini-3.5-flash-lite",
+        ]
         if m
-    ]
-    # 중복 제거 (순서 유지)
-    candidate_models = list(dict.fromkeys(candidate_models))
+    ))
 
     snapshot = [
         {
@@ -483,36 +468,52 @@ def enhance_with_gemini(
         },
     }
 
-    last_err: Optional[Exception] = None
-    for model in candidate_models:
-        endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
-        try:
-            resp = requests.post(endpoint, json=body, timeout=30)
-            if resp.status_code == 404:
-                print(f"[INFO] 모델 {model} 미지원(404) — 다음 후보 모델로 시도합니다.")
-                continue
-            resp.raise_for_status()
-            res_json = resp.json()
-            raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
-            parsed = json.loads(raw_text)
+    def try_models(model_list: List[str]) -> tuple[bool, Optional[Exception]]:
+        last_err: Optional[Exception] = None
+        for model in model_list:
+            endpoint = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}"
+            try:
+                resp = requests.post(endpoint, json=body, timeout=30)
+                if resp.status_code in (404, 429):
+                    print(f"[INFO] 모델 {model} 사용 불가({resp.status_code}) — 다음 후보 모델로 우회합니다.")
+                    continue
+                resp.raise_for_status()
+                res_json = resp.json()
+                raw_text = res_json["candidates"][0]["content"]["parts"][0]["text"]
+                parsed = json.loads(raw_text)
 
-            if isinstance(parsed.get("regime_title"), str) and parsed["regime_title"].strip():
-                regime["title"] = parsed["regime_title"].strip()
-            if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
-                regime["summary"] = parsed["regime_summary"].strip()
+                if isinstance(parsed.get("regime_title"), str) and parsed["regime_title"].strip():
+                    regime["title"] = parsed["regime_title"].strip()
+                if isinstance(parsed.get("regime_summary"), str) and parsed["regime_summary"].strip():
+                    regime["summary"] = parsed["regime_summary"].strip()
 
-            diag_map = parsed.get("diagnoses", {})
-            if isinstance(diag_map, dict):
-                for card in cards:
-                    ai_diag = diag_map.get(card["id"])
-                    if isinstance(ai_diag, str) and ai_diag.strip():
-                        card["diagnosis"] = ai_diag.strip()
+                diag_map = parsed.get("diagnoses", {})
+                if isinstance(diag_map, dict):
+                    for card in cards:
+                        ai_diag = diag_map.get(card["id"])
+                        if isinstance(ai_diag, str) and ai_diag.strip():
+                            card["diagnosis"] = ai_diag.strip()
 
-            print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
+                print(f"[SUCCESS] Gemini({model}) AI 해석 반영 완료")
+                return True, None
+            except Exception as exc:
+                last_err = exc
+                print(f"[WARN] Gemini({model}) 호출 실패: {exc}")
+        return False, last_err
+
+    # 1차: 최신 권장 모델 순차 시도
+    ok, last_err = try_models(primary_models)
+    if ok:
+        return regime, cards, True
+
+    # 2차: 향후 모델명이 모두 바뀌었을 때 실시간 모델 목록 자동 탐색 후 최대 5개 우회 시도
+    print("[INFO] 기본 후보 모델 모두 실패 — 실시간 사용 가능 모델 자동 탐색을 시도합니다.")
+    discovered = [m for m in discover_available_gemini_models(api_key) if m not in primary_models][:5]
+    if discovered:
+        print(f"[INFO] 자동 탐색된 후보 모델: {discovered}")
+        ok, last_err = try_models(discovered)
+        if ok:
             return regime, cards, True
-        except Exception as exc:
-            last_err = exc
-            print(f"[WARN] Gemini({model}) 호출 실패: {exc}")
 
     print(f"[WARN] Gemini API 호출 최종 실패 — 기본 룰 기반 해석으로 폴백합니다: {last_err}")
     return regime, cards, False
@@ -813,3 +814,4 @@ def validate_and_save(payload: Dict[str, Any], path: Path = OUTPUT_PATH) -> None
 if __name__ == "__main__":
     data = run_pipeline()
     validate_and_save(data)
+```
