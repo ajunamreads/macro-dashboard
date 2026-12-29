@@ -1,4 +1,3 @@
-```python
 """
 매크로 리스크 대시보드 일일 자동 수집 및 가공 파이프라인
 - Agent 2 (데이터 엔지니어): FRED 및 Yahoo Finance에서 원천 시계열 수집
@@ -361,6 +360,79 @@ def evaluate_card_statuses(m: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
     }
 
     # 8. 근원 CPI / 실업률
+    cpi = m.get("core_cpi")
+    unrate = m.get("unrate")
+    if cpi is None and unrate is None:
+        st, diag = "주의", "물가·고용(FRED) 데이터 수집이 일시 지연되어 확인이 필요합니다."
+    elif (cpi is not None and cpi >= 3.3) or (unrate is not None and unrate >= 4.8):
+        st, diag = "위험", "물가 재상승(3.3%↑) 또는 고용 급랭(4.8%↑)으로 연준 정책 딜레마가 심화되었습니다."
+    elif (cpi is not None and cpi >= 2.8) or (unrate is not None and unrate >= 4.4):
+        st = "경계"
+        diag = f"근원 CPI({cpi:.1f}%)가 목표치(2%)를 크게 상회하며 연준 완화 여력을 제약하고 있습니다." if cpi is not None else "물가·고용 경계 구간입니다."
+    elif (cpi is not None and cpi >= 2.5) or (unrate is not None and unrate >= 4.1):
+        st, diag = "주의", "물가 둔화 속도 또는 실업률 상승 여부를 지속 관찰해야 합니다."
+    else:
+        st, diag = "안정", "물가(2%대 초중반)와 고용이 연준의 목표 범위에 근접해 있습니다."
+    results["macro"] = {
+        "status": st,
+        "meaning": "연준의 양대 책무(물가 목표 2.0% + 완전고용). 물가 반등과 고용 둔화가 겹치면 스태그플레이션 위험이 커집니다.",
+        "criteria": "안정 CPI ≤2.4% · 주의 2.5~2.7% · 경계 2.8~3.2% · 위험 3.3%↑ 또는 실업률 4.8%↑",
+        "diagnosis": diag,
+    }
+
+    return results
+
+
+def evaluate_regime(metrics: Dict[str, Any], card_evals: Dict[str, Dict[str, Any]]) -> Dict[str, Any]:
+    """8대 지표 판정 결과를 종합하여 리스크 점수(0~100), 4대 축 상태, 최종 결론을 산출합니다."""
+    weight_map = {"안정": 15, "주의": 45, "경계": 72, "위험": 95}
+    counts = {"안정": 0, "주의": 0, "경계": 0, "위험": 0}
+    total_score = 0
+    for ev in card_evals.values():
+        st = ev["status"]
+        counts[st] = counts.get(st, 0) + 1
+        total_score += weight_map.get(st, 50)
+
+    risk_score = round(total_score / max(1, len(card_evals)))
+    rank = {"안정": 0, "주의": 1, "경계": 2, "위험": 3}
+
+    def worst(keys: List[str]) -> str:
+        return max(
+            (card_evals[k]["status"] for k in keys if k in card_evals),
+            key=lambda s: rank.get(s, 0),
+            default="주의",
+        )
+
+    pillars = [
+        {"id": "rates", "label": "금리·정책", "status": worst(["us10y", "fed_rate"])},
+        {"id": "cycle", "label": "경기·커브", "status": worst(["curve", "macro"])},
+        {"id": "volatility", "label": "변동성·증시", "status": worst(["vix", "kospi"])},
+        {"id": "liquidity", "label": "달러·원자재", "status": worst(["dxy", "commodities"])},
+    ]
+
+    if risk_score >= 75 or counts["위험"] >= 3:
+        title = "위험 방어 구간 — 리스크 자산 축소 및 현금 비중 확대"
+    elif risk_score >= 55 or (counts["경계"] + counts["위험"]) >= 4:
+        title = "혼합 경계 구간 — 선별 대응 및 변동성 관리"
+    elif risk_score >= 35:
+        title = "주의 관찰 구간 — 핵심 지표 방향성 확인 후 대응"
+    else:
+        title = "안정 확장 구간 — 우량 자산 중심 추세 추종 유효"
+
+    summary = (
+        f"8대 지표 판정: 위험 {counts['위험']} · 경계 {counts['경계']} · 주의 {counts['주의']} · 안정 {counts['안정']} "
+        f"(종합 리스크 {risk_score}/100점). 상단 카드를 탭해 지표별 핵심 의미와 기준을 확인하세요."
+    )
+
+    return {
+        "title": title,
+        "summary": summary,
+        "risk_score": risk_score,
+        "counts": counts,
+        "pillars": pillars,
+    }
+
+
 def discover_available_gemini_models(api_key: str) -> List[str]:
     """
     [미래 대비 자동 우회] 하드코딩된 모델들이 향후 종료(404)되거나 변경될 경우,
@@ -814,4 +886,3 @@ def validate_and_save(payload: Dict[str, Any], path: Path = OUTPUT_PATH) -> None
 if __name__ == "__main__":
     data = run_pipeline()
     validate_and_save(data)
-```
